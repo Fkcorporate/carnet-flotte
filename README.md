@@ -25,6 +25,17 @@ Le premier compte créé sur une installation est super admin. Il garde son prop
 
 La page d'accueil publique affiche l'adresse `CONTACT_EMAIL` si vous la renseignez.
 
+La console s'ouvre depuis Aide > Console de gestion. Vous y activez ou désactivez la double vérification pour toute la plateforme ; elle est désactivée au départ. Activée, elle est exigée en ligne pour ouvrir la console, avec un nouveau code après 12 heures.
+
+## Sécurité du compte
+
+Aide > Sécurité : changer de mot de passe, activer la double vérification (code à 6 chiffres) si le super admin la propose, déconnecter les autres appareils. Huit codes de secours sont donnés à l'activation. Sans téléphone ni code de secours :
+- un administrateur la retire pour un membre de son équipe, dans Accès ;
+- le super admin la retire pour l'administrateur d'une entreprise, dans la console ;
+- pour le super admin, dans le Shell de Render : `python -m app.cli sans-double adresse@exemple.fr`.
+
+Ne changez pas `SECRET_KEY` : toutes les doubles vérifications cesseraient de fonctionner.
+
 ## Mettre en ligne sur Render
 
 1. Mettez ce dossier à la racine d'un dépôt GitHub privé.
@@ -51,6 +62,12 @@ Le code d'inscription permet de créer une nouvelle entreprise : donnez-le uniqu
 ## Première connexion
 
 À sa première entrée, chaque personne voit une visite guidée en six étapes, selon son rôle. Elle ne revient pas ensuite ; on la relance depuis Aide. L'administrateur a aussi une liste « Premiers pas » sur le planning, qui se coche seule et peut être masquée. La page de connexion explique comment entrer la première fois.
+
+## Application mobile
+
+Sur téléphone, l'outil prend la forme d'une application : barre du bas, gros boutons, scanner en plein écran. Pour l'installer : Plus > Installer l'application. Il faut une adresse en https. L'habillage est gardé sur le téléphone ; les données demandent toujours internet.
+
+Pour le Google Play Store : créez le paquet Android sur pwabuilder.com à partir de votre adresse, puis ajoutez sur Render `ANDROID_PAQUET` (nom du paquet) et `ANDROID_EMPREINTE` (empreinte SHA-256 du certificat). Un compte développeur Google est nécessaire.
 
 ## Mode clair ou sombre
 

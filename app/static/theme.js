@@ -10,5 +10,5 @@ function poser(){R.dataset.theme=sombre()?'dark':'light';if(b){const s=sombre();
 poser();addEventListener('storage',e=>{if(e.key==='theme'||e.key===null){choix=lu();poser()}});
 addEventListener('DOMContentLoaded',()=>{const h=document.querySelector('.top .row,.outils .row,.top');if(!h)return;b=document.createElement('button');b.type='button';b.className='theme non';
  b.onclick=()=>{const v=sombre()?'light':'dark';choix=v;try{localStorage.setItem('theme',v)}catch(e){}poser()};
- const d=h.matches('.row')?h.firstElementChild:h.children[1];h.insertBefore(b,d||null);poser()});
+ const d=h.matches('.row')?h.firstElementChild:h.children.length>1?h.lastElementChild:null;h.insertBefore(b,d||null);poser()});
 }

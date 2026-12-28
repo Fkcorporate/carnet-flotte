@@ -1,13 +1,14 @@
 """Console du super admin : il gère les entreprises et leur offre, sans voir le contenu de leurs dossiers."""
 import os
+import time
 from datetime import date
 from functools import wraps
 from flask import abort, g, redirect, render_template, request, session, url_for
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
-from . import demo, offre
+from . import demo, offre, securite
 from .journal import noter
-from .models import Boitier, Code, Doc, Envoi, EtatGps, Evenement, Fichier, Journal, Lien, Offre, Org, Position, Rappel, Super, User, Vu, maintenant
+from .models import Boitier, Code, Doc, Double, Envoi, EtatGps, Evenement, Fichier, Journal, Lien, Offre, Org, Position, Rappel, Reglage, Super, User, Vu, maintenant
 
 QUI = "Super admin"
 
@@ -23,6 +24,12 @@ def brancher(o):
                 return redirect(url_for("connexion"))
             if not g.sup:
                 abort(404)  # la console ne révèle pas son existence
+            if o.prod and securite.ouverte(g.s) and session.get("double", 0) < time.time() - 12 * 3600:
+                if not securite.actif(g.s, g.u):
+                    return redirect(url_for("securite", console=1))
+                session.clear()  # code du téléphone redemandé après 12 heures
+                session["suite"] = "/super"
+                return redirect(url_for("connexion"))
             return f(*a, **k)
         return w
 
@@ -46,7 +53,7 @@ def brancher(o):
     @reserve
     def super_accueil():
         l = fiches()
-        return render_template("super.html", l=l, modules=offre.MODULES, code=os.getenv("CODE_INSCRIPTION", ""), lien=session.pop("lien", None), message=session.pop("message", None),
+        return render_template("super.html", double=securite.ouverte(g.s), l=l, modules=offre.MODULES, code=os.getenv("CODE_INSCRIPTION", ""), lien=session.pop("lien", None), message=session.pop("message", None),
                                total={"v": sum(x["vehicules"] for x in l), "c": sum(x["comptes"] for x in l), "o": sum(x["ouverte"] for x in l)})
 
     def retour(message=None, lien=None):
@@ -100,6 +107,15 @@ def brancher(o):
         g.s.commit()
         return retour(f"Offre de {x.nom} enregistrée.")
 
+    @app.post("/super/double")
+    @reserve
+    def super_double():
+        oui = request.form.get("etat") == "oui"
+        g.s.merge(Reglage(cle="double", valeur="oui" if oui else ""))
+        noter(g.s, g.u.org_id, QUI, "Modification", "acces", resume="Double vérification " + ("activée" if oui else "désactivée") + " pour toute la plateforme")
+        g.s.commit()
+        return retour("Double vérification activée. Chacun peut la mettre en place dans Aide > Sécurité, et elle est exigée pour ouvrir cette console." if oui else "Double vérification désactivée. Le mot de passe suffit pour entrer.")
+
     @app.post("/super/entreprises/<int:id>/lien")
     @reserve
     def super_lien(id):
@@ -109,6 +125,11 @@ def brancher(o):
             raise Refus("Cette entreprise n'a pas d'administrateur actif.")
         noter(g.s, id, QUI, "Création", "acces", u.id, resume=f"Nouveau lien d'accès pour {u.nom}")
         l, envoye = o.inviter_lien(u, x.nom)
+        if (d := g.s.get(Double, u.id)) and request.form.get("sansdouble") == "1" and u.id != g.u.id:
+            g.s.delete(d)
+            u.session_v += 1
+            noter(g.s, id, QUI, "Modification", "acces", u.id, resume=f"Double vérification de {u.nom} retirée")
+            g.s.commit()
         return retour(f"Nouveau lien pour {u.nom} ({u.email})." + (" Il est aussi parti par e-mail." if envoye else ""), l)
 
     @app.post("/super/entreprises/<int:id>/supprimer")
@@ -122,7 +143,7 @@ def brancher(o):
         nom, membres = x.nom, select(User.id).where(User.org_id == id)
         g.s.execute(delete(Lien).where(Lien.user_id.in_(membres)))
         g.s.execute(delete(Super).where(Super.user_id.in_(membres)))
-        for t in (Vu, Position, EtatGps, Evenement, Boitier, Code, Fichier, Rappel, Envoi, Journal, Doc, Offre, User):
+        for t in (Vu, Double, Position, EtatGps, Evenement, Boitier, Code, Fichier, Rappel, Envoi, Journal, Doc, Offre, User):
             g.s.execute(delete(t).where(t.org_id == id))
         g.s.execute(delete(Org).where(Org.id == id))
         g.s.commit()

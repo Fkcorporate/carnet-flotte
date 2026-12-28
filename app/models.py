@@ -202,3 +202,21 @@ class Vu(Base):
     org_id: Mapped[int] = mapped_column(Integer)
     user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     cle: Mapped[str] = mapped_column(String(20), primary_key=True)
+
+
+class Double(Base):
+    """Double vérification d'une personne. `sel` ne suffit pas à fabriquer un code : il faut aussi SECRET_KEY."""
+    __tablename__ = "doubles"
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    org_id: Mapped[int] = mapped_column(Integer)
+    sel: Mapped[str] = mapped_column(String(40))
+    actif: Mapped[bool] = mapped_column(Boolean, default=False)
+    pas: Mapped[int] = mapped_column(Integer, default=0)
+    secours: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class Reglage(Base):
+    """Réglages de toute la plateforme, tenus par le super admin."""
+    __tablename__ = "reglages"
+    cle: Mapped[str] = mapped_column(String(40), primary_key=True)
+    valeur: Mapped[str] = mapped_column(String(200), default="")

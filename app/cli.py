@@ -1,10 +1,10 @@
-"""python -m app.cli init | lien adresse@exemple.fr | rappels | modeles-whatsapp | super-admin adresse@exemple.fr"""
+"""python -m app.cli init | lien adresse@exemple.fr | rappels | modeles-whatsapp | super-admin adresse@exemple.fr | sans-double adresse@exemple.fr"""
 import os
 import sys
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from . import auto, creer_lien, rappels, whatsapp
-from .models import Base, Super, User, moteur
+from .models import Base, Double, Super, User, moteur
 
 db = moteur(os.getenv("DATABASE_URL", "sqlite:///flotte.db"))
 cmd = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -23,6 +23,15 @@ elif cmd == "super-admin" and len(sys.argv) > 2:
             s.add(Super(user_id=u.id))
             s.commit()
         print(u.email, "est super admin")
+elif cmd == "sans-double" and len(sys.argv) > 2:
+    with Session(db) as s:
+        u = s.scalar(select(User).where(User.email == sys.argv[2].strip().lower()))
+        d = s.get(Double, u.id) if u else None
+        if d:
+            s.delete(d)
+            u.session_v += 1
+            s.commit()
+        print("Double vérification retirée" if d else "Aucune double vérification à cette adresse")
 elif cmd == "lien" and len(sys.argv) > 2:
     with Session(db) as s:
         u = s.scalar(select(User).where(User.email == sys.argv[2].strip().lower()))

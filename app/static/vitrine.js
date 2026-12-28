@@ -13,4 +13,5 @@ const h=document.getElementById('hcar');if(h)h.innerHTML=car({type:h.dataset.typ
 for(const e of document.querySelectorAll('[data-car]')){const[t,c]=e.dataset.car.split('|');e.innerHTML=car({type:t,color:c})}
 for(const f of document.querySelectorAll('form[data-sur]'))f.addEventListener('submit',e=>{const i=f.querySelector('[name=confirme]');if(i&&i.value.trim()!==f.dataset.sur){e.preventDefault();i.setCustomValidity('Recopiez le nom exact.');i.reportValidity();i.oninput=()=>i.setCustomValidity('')}});
 for(const b of document.querySelectorAll('[data-copie]'))b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copie);b.textContent='Copié'}catch(e){getSelection().selectAllChildren(b.previousElementSibling)}};
+if(document.querySelector('[data-ligne]')){const f=()=>fetch('/sante',{cache:'no-store'}).then(r=>r.ok&&location.reload()).catch(()=>{});addEventListener('online',f);setInterval(f,3000)}
 }

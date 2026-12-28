@@ -4,8 +4,10 @@ import os
 import re
 import secrets
 import threading
+import time
 from datetime import date, timedelta
 from functools import wraps
+from pathlib import Path
 from types import SimpleNamespace
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import delete, func, select, text, update
@@ -14,7 +16,7 @@ from sqlalchemy.orm import Session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
-from . import audit, courriels, gps, ia, importer, offre, parc, rappels, rapport, superadmin, whatsapp
+from . import audit, courriels, gps, ia, importer, offre, parc, rappels, rapport, securite, superadmin, whatsapp
 from .journal import NOMS, ecarts, noter, titre
 from .models import Base, Boitier, Code, Doc, EtatGps, Evenement, Essai, Lien, Org, Position, Super, User, Vu, maintenant, moteur
 from .schemas import ID, IMMUABLE, LIEES, SCHEMAS, STAFF_ECRIT, STAFF_LIT, Invalide, nettoyer
@@ -67,7 +69,7 @@ def create_app(url=None, rappels_auto=None):
     # ---------- session et sécurité
     @app.before_request
     def ouvrir():
-        if request.endpoint in ("static", "sante", "gps_recevoir", "whatsapp_recevoir", "whatsapp_verifier"):
+        if request.endpoint in ("static", "sante", "travailleur", "lien_android", "gps_recevoir", "whatsapp_recevoir", "whatsapp_verifier"):
             return
         g.s = Session(db, expire_on_commit=False)
         g.u, g.sup, g.offre = None, False, None
@@ -96,11 +98,16 @@ def create_app(url=None, rappels_auto=None):
         r.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; "
                                                 "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         r.headers["X-Content-Type-Options"] = "nosniff"
+        r.headers["X-Frame-Options"] = "DENY"
+        r.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        r.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()"
         r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         if prod:
             r.headers["Strict-Transport-Security"] = "max-age=31536000"
         if request.endpoint != "static":
             r.headers["Cache-Control"] = "no-store"
+        elif request.args.get("v") == version and r.status_code == 200:
+            r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return r
 
     def csrf():
@@ -153,16 +160,30 @@ def create_app(url=None, rappels_auto=None):
         g.s.commit()
 
     def connecter(u):
+        """Mot de passe accepté : entrée directe, ou code du téléphone d'abord."""
+        if securite.actif(g.s, u):
+            suite = session.get("suite")
+            session.clear()
+            session["attente"] = [u.id, u.session_v, int(time.time())]
+            if suite:
+                session["suite"] = suite
+            csrf()
+            return redirect(url_for("verification"))
+        return entrer(u)
+
+    def entrer(u, double=False):
         suite = session.get("suite")
         session.clear()
         session.permanent = True
         session.update(u=u.id, v=u.session_v)
+        if double:
+            session["double"] = int(time.time())
         csrf()
         return redirect(suite or url_for("accueil"))
 
-    def mdp_ok(m):
-        if len(m) < 10 or len(m) > 200:
-            raise Refus("Choisissez un mot de passe d'au moins 10 caractères.")
+    def mdp_ok(m, *perso):
+        if e := securite.solide(m, *perso):
+            raise Refus(e)
         return generate_password_hash(m)
 
     def email_ok(e):
@@ -221,7 +242,7 @@ def create_app(url=None, rappels_auto=None):
                 if not soc or not nom:
                     raise Refus("Indiquez votre entreprise et votre nom.")
                 org = Org(nom=soc)
-                u = User(org=org, email=e, nom=nom, role="admin", mdp=mdp_ok(f.get("mdp", "")))
+                u = User(org=org, email=e, nom=nom, role="admin", mdp=mdp_ok(f.get("mdp", ""), soc, nom, e.split("@")[0]))
                 g.s.add_all([org, u])
                 g.s.flush()
                 g.s.add(Doc(org_id=org.id, coll="settings", id="main", data={"brand": soc, "cur": "EUR", "days": 30, "mailClients": ""}))
@@ -260,7 +281,7 @@ def create_app(url=None, rappels_auto=None):
         err = None
         if request.method == "POST":
             try:
-                u.mdp = mdp_ok(request.form.get("mdp", ""))
+                u.mdp = mdp_ok(request.form.get("mdp", ""), u.nom, u.email.split("@")[0])
                 u.session_v += 1
                 g.s.delete(l)
                 g.s.commit()
@@ -270,9 +291,33 @@ def create_app(url=None, rappels_auto=None):
                 err = x.message
         return render_template("page.html", vue="acces", titre=f"Bienvenue {u.nom}", erreur=err, email=u.email)
 
+    version = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(Path(app.static_folder).rglob("*")) if p.is_file())).hexdigest()[:12]
+
+    @app.url_defaults
+    def versionner(point, valeurs):
+        if point == "static":
+            valeurs.setdefault("v", version)
+
+    @app.get("/sw.js")
+    def travailleur():
+        """Garde l'habillage de l'application sur le téléphone, jamais les données."""
+        r = app.response_class(render_template("sw.js", version=version), mimetype="text/javascript")
+        return r
+
+    @app.get("/hors-ligne")
+    def hors_ligne():
+        return render_template("page.html", titre="Pas de connexion", message="L'outil a besoin d'internet pour lire et enregistrer vos données. Vérifiez le réseau, puis réessayez.", retour="Réessayer")
+
+    @app.get("/.well-known/assetlinks.json")
+    def lien_android():
+        """Prouve que l'application Android du Play Store et ce site ont le même propriétaire."""
+        p, e = os.getenv("ANDROID_PAQUET"), os.getenv("ANDROID_EMPREINTE")
+        return jsonify([{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": p, "sha256_cert_fingerprints": [x.strip() for x in e.split(",")]}}] if p and e else [])
+
     @app.get("/manifest.webmanifest")
     def manifeste():
-        r = jsonify(name="Carnet de flotte", short_name="Flotte", start_url="/", display="standalone", background_color="#0a2f38", theme_color="#0a2f38", lang="fr",
+        r = jsonify(name="Carnet de flotte", short_name="Flotte", id="/", scope="/", start_url="/", display="standalone", orientation="portrait", categories=["business", "productivity"], description="Révisions, papiers, départs et coûts de vos véhicules.",
+                    shortcuts=[{"name": n, "url": u, "icons": [{"src": url_for("static", filename="icone-192.png"), "sizes": "192x192"}]} for n, u in (("Scanner un véhicule", "/#scanner"), ("Voir les véhicules", "/#vehicules"), ("À faire", "/#planning"))], background_color="#0a2f38", theme_color="#0a2f38", lang="fr",
                     icons=[{"src": url_for("static", filename=f"icone-{n}.png"), "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"} for n in (192, 512)])
         r.mimetype = "application/manifest+json"
         return r
@@ -286,7 +331,11 @@ def create_app(url=None, rappels_auto=None):
 
     def a_moi(v):
         """Un client ou un conducteur ne touche que les véhicules de son client."""
-        return bool(v) and (g.u.staff or (bool(g.u.client_id) and v.data.get("client") == g.u.client_id))
+        if not v or g.u.staff:
+            return bool(v)
+        if not g.u.client_id:  # conducteur de l'entreprise : ses propres véhicules, pas ceux des clients
+            return g.u.role == "conducteur" and not v.data.get("client")
+        return v.data.get("client") == g.u.client_id
 
     def vue(d):
         x = dict(d.data)
@@ -326,7 +375,7 @@ def create_app(url=None, rappels_auto=None):
                 elif c != "settings":
                     l = [d for d in l if d.data.get("v") in vs]
             out[c] = [vue(d) for d in l]
-        moi = {"nom": g.u.nom, "role": g.u.role, "vus": list(g.s.scalars(select(Vu.cle).where(Vu.user_id == g.u.id)))}
+        moi = {"sup": g.sup, "nom": g.u.nom, "role": g.u.role, "vus": list(g.s.scalars(select(Vu.cle).where(Vu.user_id == g.u.id)))}
         if g.u.role == "admin":
             moi["comptes"] = len(g.s.scalars(select(User.id).where(User.org_id == g.u.org_id)).all())
         return jsonify(moi=moi, ia=ia.actif() and a_module("ia"), mail=courriels.actif(), wa=whatsapp.actif() and a_module("whatsapp"), modules=[m for m in offre.MODULES if a_module(m)], docs=out,
@@ -336,7 +385,7 @@ def create_app(url=None, rappels_auto=None):
     @acces()
     def vu():
         k = (request.get_json(silent=True) or {}).get("cle")
-        if k not in ("guide", "pas"):
+        if k not in ("guide", "pas", "appli"):
             raise Refus("Demande invalide.")
         if not g.s.get(Vu, (g.u.id, k)):
             g.s.add(Vu(org_id=g.u.org_id, user_id=g.u.id, cle=k))
@@ -470,8 +519,9 @@ def create_app(url=None, rappels_auto=None):
         l = f"{url_base()}/acces/{j}"
         return l, courriels.envoyer(x.email, f"Votre accès {marque}", f"Bonjour {x.nom},\n\n{marque} vous ouvre un accès au suivi de vos véhicules. Choisissez votre mot de passe avec ce lien, valable 7 jours :\n{l}", marque)
 
-    o = SimpleNamespace(exiger=exiger, place=place, inviter_lien=inviter_lien, email_ok=email_ok, freiner=freiner, app=app, db=db, Refus=Refus, acces=acces, docs=docs, lire=lire, a_moi=a_moi, tracer=tracer, url_base=url_base, empreinte=empreinte, quota_ia=lambda: quota_ia())
+    o = SimpleNamespace(prod=prod, entrer=entrer, exiger=exiger, place=place, inviter_lien=inviter_lien, email_ok=email_ok, freiner=freiner, app=app, db=db, Refus=Refus, acces=acces, docs=docs, lire=lire, a_moi=a_moi, tracer=tracer, url_base=url_base, empreinte=empreinte, quota_ia=lambda: quota_ia())
     parc.brancher(o)
+    securite.brancher(o)
     importer.brancher(o)
     whatsapp.brancher(o)
     superadmin.brancher(o)
@@ -487,13 +537,15 @@ def create_app(url=None, rappels_auto=None):
 
     # ---------- accès
     def fiche(x):
-        return {"id": x.id, "nom": x.nom, "email": x.email, "role": x.role, "client": x.client_id or "", "actif": x.actif, "attente": not x.mdp, "moi": x.id == g.u.id}
+        return {"id": x.id, "nom": x.nom, "email": x.email, "role": x.role, "client": x.client_id or "", "actif": x.actif, "attente": not x.mdp, "double": bool(securite.actif(g.s, x)), "moi": x.id == g.u.id}
 
     def role_ok(c):
         r, cl = c.get("role"), c.get("client") or None
         if r not in ROLES:
             raise Refus("Rôle invalide.")
         if r in ("admin", "equipe"):
+            return r, None
+        if r == "conducteur" and not cl:
             return r, None
         if not isinstance(cl, str) or not ID.match(cl) or not lire("clients", cl):
             raise Refus("Choisissez le client auquel rattacher cet accès.")
@@ -549,6 +601,8 @@ def create_app(url=None, rappels_auto=None):
         x, c = membre(id), request.get_json(silent=True) or {}
         if x.id == g.u.id:
             raise Refus("Vous ne pouvez pas modifier votre propre accès.")
+        if g.s.get(Super, x.id) and not g.sup:
+            raise Refus("Ce compte est géré par le super admin.", 403)
         a = fiche(x)
         x.role, x.client_id = role_ok(c)
         x.nom, x.actif = str(c.get("nom") or x.nom).strip()[:120] or x.nom, bool(c.get("actif"))
