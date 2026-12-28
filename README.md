@@ -187,3 +187,7 @@ Un message « accepté » n'est pas forcément remis : les échecs signalés par
 ## Avant de vendre
 
 À prévoir : pages légales relues par un juriste (l'IA transmet la fiche du véhicule et les photos à Anthropic), contrat de sous-traitance RGPD, sauvegardes vérifiées de la base, encaissement des abonnements.
+
+## Page d'accueil et film
+
+Le titre, la phrase, les contacts et les formules se changent dans la console, Page publique. Le film est dans `app/static/film/` : `film.mp4` (ordinateur) et `film-m.mp4` (téléphone tenu droit). Pour le remplacer, gardez les mêmes noms, sans oublier `affiche.webp` et `affiche-m.webp`, les images montrées pendant le chargement.
