@@ -1,0 +1,9 @@
+{% extends "console/base.html" %}{% import "console/_macros.html" as m with context %}{% block corps %}
+<p><a href="/super/clients">Tous les clients</a></p><h1>Nouveau client</h1>
+<form method="post" action="/super/entreprises" class="gr carte">{{ m.jeton() }}{% if d %}<input type="hidden" name="demande" value="{{ d.id }}">{% endif %}
+<label>Entreprise<input id="so" name="societe" required maxlength="120" value="{{ d.societe if d }}"></label><label>Nom de l'administrateur<input id="no" name="nom" required maxlength="120" value="{{ d.nom if d }}"></label><label>Son e-mail<input id="em" name="email" type="email" required maxlength="200" value="{{ d.email if d }}"></label><label>Monnaie de son espace<select id="cu" name="cur"><option value="XOF">Franc CFA</option><option value="EUR">Euro</option></select></label>
+<label>Formule<select id="fo" name="formule"><option value="">Aucune, tout est ouvert</option>{% for f in formules %}<option value="{{ f.id }}"{{ ' selected' if d and d.formule == f.nom }}>{{ f.nom }}</option>{% endfor %}</select></label>
+<label>Commence par<select id="pe" name="periode"><option value="essai">Un essai de {{ site().essai }} jours</option><option value="mois">Un abonnement au mois</option><option value="an">Un abonnement à l'année</option></select></label>
+<label class="ck"><input type="checkbox" id="si" name="simple" value="1" checked>Démarrer en mode simple</label><label class="ck"><input type="checkbox" id="de" name="demo" value="1">Remplir avec un parc fictif, pour une démonstration</label><button class="pri">Créer et obtenir le lien</button></form>
+{% if code %}<p class="mut">Code d'inscription, pour les entreprises qui créent elles-mêmes leur espace : <b>{{ code }}</b></p>{% endif %}
+{% endblock %}

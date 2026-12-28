@@ -5,9 +5,9 @@ from collections import defaultdict
 from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from . import courriels, offre, whatsapp
+from . import courriels, offre, push, whatsapp
 from .models import Doc, EtatGps, Org, User, maintenant
-from .rappels import _tenter, nom_v
+from .rappels import _pousser, _tenter, nom_v
 from .regles import jour
 
 log = logging.getLogger(__name__)
@@ -67,7 +67,7 @@ def _docs(s, org, *colls):
 def quotidien(moteur, auj=None):
     auj, total = auj or date.today(), 0
     base = (os.getenv("BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").rstrip("/")
-    if not courriels.actif() and not whatsapp.actif():
+    if not courriels.actif() and not whatsapp.actif() and not push.actif():
         return 0
     with Session(moteur, expire_on_commit=False) as s:
         for org in s.scalars(select(Org)).all():
@@ -106,10 +106,12 @@ def _relancer(s, org, conf, marque, comptes, chefs, base, auj):
     for i, l in par.items():
         u = next(u for u in comptes if u["id"] == i)
         n += _mail(s, org, f"r{i}", u["email"], l, "Votre véhicule : une saisie à faire", f"Bonjour {u['nom']},\n\nIl manque une information pour tenir le suivi à jour.", f"Cela prend une minute : {base}\n\nMerci,\n{marque}", marque)
+        n += _pousser(s, org, i, l, "Une saisie à faire", "/")
     stock = [({"id": p["id"], "name": "Stock"}, f"stock|{q:g}|{x:g}", f"{p['name']} : il reste {x:g}, proposition d'achat {q:g}") for p, x, q in achats(d)] if offre.a(s, org.id, "inventaire") else []
     tout = [(v, k, p) for v, k, p, _ in L] + stock
     for u in chefs:
         n += _mail(s, org, f"r{u['id']}", u["email"], tout, "À relancer dans votre parc", f"Bonjour {u['nom']},\n\nVoici ce qui attend une saisie ou une décision. Les conducteurs qui ont un accès ont déjà été relancés.", f"Ouvrir l'outil : {base}", marque)
+        n += _pousser(s, org, u["id"], tout, "À relancer", "/")
     if conf.get("waAdmin") and offre.a(s, org.id, "whatsapp") and whatsapp.actif():
         tel = whatsapp.numero(conf["waAdmin"], whatsapp.indicatif(conf))
         if tel:

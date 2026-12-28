@@ -5,7 +5,7 @@ import re
 import secrets
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import wraps
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,9 +16,9 @@ from sqlalchemy.orm import Session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
-from . import audit, courriels, gps, ia, importer, offre, parc, rappels, rapport, securite, superadmin, whatsapp
+from . import abonnement, audit, courriels, gps, ia, importer, offre, parc, push, rappels, rapport, securite, site, superadmin, whatsapp
 from .journal import NOMS, ecarts, noter, titre
-from .models import Base, Boitier, Code, Doc, EtatGps, Evenement, Essai, Lien, Org, Position, Super, User, Vu, maintenant, moteur
+from .models import Abonnement, Agent, Base, Boitier, Code, Doc, EtatGps, Evenement, Essai, Formule, Lien, Org, Position, Super, User, Vu, maintenant, moteur
 from .schemas import ID, IMMUABLE, LIEES, SCHEMAS, STAFF_ECRIT, STAFF_LIT, Invalide, nettoyer
 
 ROLES = ("admin", "equipe", "client", "conducteur")
@@ -58,6 +58,7 @@ def create_app(url=None, rappels_auto=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
     db = app.moteur = moteur(url or os.getenv("DATABASE_URL", "sqlite:///flotte.db"))
     Base.metadata.create_all(db)
+    push.preparer(app.config["SECRET_KEY"])
     with Session(db) as s:  # le premier administrateur créé est celui qui exploite la plateforme
         if not s.scalar(select(Super.user_id).limit(1)):
             if premier := s.scalar(select(User.id).where(User.role == "admin", User.actif).order_by(User.id).limit(1)):
@@ -69,7 +70,7 @@ def create_app(url=None, rappels_auto=None):
     # ---------- session et sécurité
     @app.before_request
     def ouvrir():
-        if request.endpoint in ("static", "sante", "travailleur", "lien_android", "gps_recevoir", "whatsapp_recevoir", "whatsapp_verifier"):
+        if request.endpoint in ("static", "sante", "lien_android", "gps_recevoir", "whatsapp_recevoir", "whatsapp_verifier"):
             return
         g.s = Session(db, expire_on_commit=False)
         g.u, g.sup, g.offre = None, False, None
@@ -77,7 +78,7 @@ def create_app(url=None, rappels_auto=None):
             u = g.s.get(User, session["u"])
             if u and u.actif and u.session_v == session.get("v"):
                 g.sup, g.offre = bool(g.s.get(Super, u.id)), offre.lire(g.s, u.org_id)
-                if g.sup or offre.ouverte(g.offre):
+                if g.sup or offre.ouverte(g.offre) or g.s.get(Agent, u.id):
                     g.u = u
                 else:
                     session.clear()
@@ -104,7 +105,11 @@ def create_app(url=None, rappels_auto=None):
         r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         if prod:
             r.headers["Strict-Transport-Security"] = "max-age=31536000"
-        if request.endpoint != "static":
+        if request.endpoint == "icone_servie" and r.status_code == 200:
+            r.headers["Cache-Control"] = "public, max-age=2592000"
+        elif request.endpoint == "fichier_lire" and r.status_code == 200 and r.mimetype.startswith("image/"):
+            r.headers["Cache-Control"] = "private, max-age=604800"  # effacé à la déconnexion
+        elif request.endpoint != "static":
             r.headers["Cache-Control"] = "no-store"
         elif request.args.get("v") == version and r.status_code == 200:
             r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -143,6 +148,8 @@ def create_app(url=None, rappels_auto=None):
             def w(*a, **k):
                 if not g.u:
                     raise Refus("Connectez-vous.", 401)
+                if g.u.role == "console" and request.path != "/api/push":  # l'équipe de la console n'a aucun dossier
+                    raise Refus("Votre accès ne permet pas cette action.", 403)
                 if roles and g.u.role not in roles:
                     raise Refus("Votre accès ne permet pas cette action.", 403)
                 return f(*a, **k)
@@ -201,9 +208,13 @@ def create_app(url=None, rappels_auto=None):
 
     @app.get("/")
     def accueil():
+        if g.u and g.u.role == "console":
+            return redirect("/super")
         if g.u:
-            return render_template("app.html", u=g.u, sup=g.sup)
-        return render_template("accueil.html", contact=os.getenv("CONTACT_EMAIL", ""))
+            r = app.make_response(render_template("app.html", u=g.u, sup=g.sup))
+            r.headers["X-Application"] = "1"  # seule page que le téléphone garde pour s'ouvrir sans réseau
+            return r
+        return app.view_functions["page_publique"]()
 
     @app.route("/connexion", methods=["GET", "POST"])
     def connexion():
@@ -225,7 +236,9 @@ def create_app(url=None, rappels_auto=None):
     @app.post("/deconnexion")
     def deconnexion():
         session.clear()
-        return redirect(url_for("connexion"))
+        r = redirect(url_for("connexion"))
+        r.headers["Clear-Site-Data"] = '"cache"'
+        return r
 
     @app.route("/inscription", methods=["GET", "POST"])
     def inscription():
@@ -248,6 +261,8 @@ def create_app(url=None, rappels_auto=None):
                 g.s.add(Doc(org_id=org.id, coll="settings", id="main", data={"brand": soc, "cur": "EUR", "days": 30, "mailClients": ""}))
                 if not g.s.scalar(select(Super.user_id).limit(1)):
                     g.s.add(Super(user_id=u.id))
+                elif (i := o.site()["essai_formule"]) and (f := g.s.get(Formule, i)):
+                    abonnement.appliquer(g.s, org.id, f, "essai", essai=o.site()["essai"])
                 g.s.commit()
                 return connecter(u)
             except IntegrityError:
@@ -316,9 +331,9 @@ def create_app(url=None, rappels_auto=None):
 
     @app.get("/manifest.webmanifest")
     def manifeste():
-        r = jsonify(name="Carnet de flotte", short_name="Flotte", id="/", scope="/", start_url="/", display="standalone", orientation="portrait", categories=["business", "productivity"], description="Révisions, papiers, départs et coûts de vos véhicules.",
-                    shortcuts=[{"name": n, "url": u, "icons": [{"src": url_for("static", filename="icone-192.png"), "sizes": "192x192"}]} for n, u in (("Scanner un véhicule", "/#scanner"), ("Voir les véhicules", "/#vehicules"), ("À faire", "/#planning"))], background_color="#0a2f38", theme_color="#0a2f38", lang="fr",
-                    icons=[{"src": url_for("static", filename=f"icone-{n}.png"), "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"} for n in (192, 512)])
+        r = jsonify(name=o.site()["marque"], short_name=o.site()["marque"][:12].strip() if o.site()["marque"] != site.DEFAUT["marque"] else "Flotte", id="/", scope="/", start_url="/", display="standalone", orientation="portrait", categories=["business", "productivity"], description="Révisions, papiers, départs et coûts de vos véhicules.",
+                    shortcuts=[{"name": n, "url": u, "icons": [{"src": o.icone(), "sizes": "192x192"}]} for n, u in (("Scanner un véhicule", "/#scanner"), ("Voir les véhicules", "/#vehicules"), ("À faire", "/#planning"))], background_color="#0a2f38", theme_color="#0a2f38", lang="fr",
+                    icons=[{"src": o.icone(n), "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"} for n in (192, 512)])
         r.mimetype = "application/manifest+json"
         return r
 
@@ -375,17 +390,20 @@ def create_app(url=None, rappels_auto=None):
                 elif c != "settings":
                     l = [d for d in l if d.data.get("v") in vs]
             out[c] = [vue(d) for d in l]
-        moi = {"sup": g.sup, "nom": g.u.nom, "role": g.u.role, "vus": list(g.s.scalars(select(Vu.cle).where(Vu.user_id == g.u.id)))}
+        moi = {"id": g.u.id, "sup": g.sup, "nom": g.u.nom, "role": g.u.role, "vus": list(g.s.scalars(select(Vu.cle).where(Vu.user_id == g.u.id)))}
         if g.u.role == "admin":
-            moi["comptes"] = len(g.s.scalars(select(User.id).where(User.org_id == g.u.org_id)).all())
-        return jsonify(moi=moi, ia=ia.actif() and a_module("ia"), mail=courriels.actif(), wa=whatsapp.actif() and a_module("whatsapp"), modules=[m for m in offre.MODULES if a_module(m)], docs=out,
+            moi["comptes"] = len(g.s.scalars(select(User.id).where(User.org_id == g.u.org_id, User.role != "console")).all())
+            moi["abo"] = None if g.sup else abonnement.pour_client(g.s, g.u.org_id)
+        moi["console"] = bool(superadmin.droits(g.s, g.u))
+        codes = {c.code: c.v for c in g.s.scalars(select(Code).where(Code.org_id == g.u.org_id, Code.genre == "acces")) if c.v in vs}
+        return jsonify(moi=moi, push=push.publique(), codes=codes, ia=ia.actif() and a_module("ia"), mail=courriels.actif(), wa=whatsapp.actif() and a_module("whatsapp"), modules=[m for m in offre.MODULES if a_module(m)], docs=out,
                        gps=gps.publics(g.s, g.u.org_id, vs) if g.u.role != "conducteur" and a_module("gps") else {})
 
     @app.post("/api/vu")
     @acces()
     def vu():
         k = (request.get_json(silent=True) or {}).get("cle")
-        if k not in ("guide", "pas", "appli"):
+        if k not in ("guide", "pas", "appli", "notif"):
             raise Refus("Demande invalide.")
         if not g.s.get(Vu, (g.u.id, k)):
             g.s.add(Vu(org_id=g.u.org_id, user_id=g.u.id, cle=k))
@@ -393,6 +411,39 @@ def create_app(url=None, rappels_auto=None):
                 g.s.commit()
             except IntegrityError:
                 g.s.rollback()
+        return jsonify(ok=True)
+
+    def saisi_hors_reseau(ms):
+        """Heure de saisie d'un envoi différé : 7 jours au plus, jamais dans le futur."""
+        if not isinstance(ms, (int, float)) or isinstance(ms, bool) or not time.time() - 7 * 86400 < ms / 1000 < time.time() - 5:
+            return None
+        return datetime.fromtimestamp(ms / 1000)
+
+    @app.post("/api/push")
+    @acces()
+    def push_abonner():
+        c = request.get_json(silent=True) or {}
+        sub = c.get("sub")
+        if not push.valide(sub):
+            raise Refus("Cet appareil ne permet pas les notifications.")
+        i = empreinte(sub["endpoint"])
+        neuf = not g.s.get(Abonnement, i)
+        g.s.merge(Abonnement(id=i, org_id=g.u.org_id, user_id=g.u.id, sub={"endpoint": sub["endpoint"], "keys": {k: sub["keys"][k] for k in ("p256dh", "auth")}}))
+        for a in g.s.scalars(select(Abonnement).where(Abonnement.user_id == g.u.id).order_by(Abonnement.cree.desc()).offset(10)).all():
+            g.s.delete(a)
+        g.s.commit()
+        if neuf or c.get("essai"):
+            freiner(f"push:{g.u.id}", 10)
+            push.envoyer(g.s, [g.s.get(Abonnement, i)], "Notifications activées", "Vous serez prévenu ici des échéances et des alertes.", "/", "essai")
+        return jsonify(ok=True)
+
+    @app.delete("/api/push")
+    @acces()
+    def push_retirer():
+        a = g.s.get(Abonnement, empreinte(str((request.get_json(silent=True) or {}).get("endpoint"))))
+        if a and a.user_id == g.u.id:
+            g.s.delete(a)
+            g.s.commit()
         return jsonify(ok=True)
 
     def a_module(m):
@@ -456,6 +507,7 @@ def create_app(url=None, rappels_auto=None):
                 data = {**a, "km": data["km"], "kmDate": data["kmDate"]}
         if coll == "vehicles" and not ancien:
             place()
+        g.saisi = saisi_hors_reseau(corps.get("saisi"))
         parc.regles(o, coll, id, data, ancien, vehicule)
         if ancien and corps.get("version") != ancien.version and (u.staff or coll != "vehicles"):
             raise Refus("Quelqu'un vient de modifier cette fiche. Elle a été rechargée, refaites votre changement.", 412)
@@ -481,6 +533,8 @@ def create_app(url=None, rappels_auto=None):
         dest = [x.email for x in g.s.scalars(select(User).where(User.org_id == g.u.org_id, User.role == "admin", User.actif))]
         t = f"{g.u.nom} a envoyé un signalement.\n\n{v.data['name']} {v.data.get('plate', '')}\n{i['what']}\nGravité : {i['sev']}\n{i['note']}\n\n{url_base()}/#pannes"
         threading.Thread(target=lambda: [courriels.envoyer(e, f"Signalement : {i['what']}", t) for e in dest] + [whatsapp.alerter(db, org_id, f"{v.data['name']} {v.data.get('plate', '')}, {i['what']}, signalé par {qui}")]).start()
+        equipe = select(User.id).where(User.org_id == org_id, User.role.in_(("admin", "equipe")), User.id != g.u.id)
+        push.pousser(db, equipe, f"Panne : {v.data['name']}", f"{i['what']} ({i['sev'].lower()}), signalé par {qui}", "/#pannes")
 
     @app.delete("/api/<coll>/<id>")
     @acces()
@@ -524,6 +578,7 @@ def create_app(url=None, rappels_auto=None):
     securite.brancher(o)
     importer.brancher(o)
     whatsapp.brancher(o)
+    site.brancher(o)
     superadmin.brancher(o)
     audit.brancher(o)
     rapport.brancher(o)
@@ -552,7 +607,7 @@ def create_app(url=None, rappels_auto=None):
         return r, cl
 
     def inviter(x):
-        if g.s.get(Super, x.id) and not g.sup:
+        if (g.s.get(Super, x.id) or g.s.get(Agent, x.id)) and not g.sup:
             raise Refus("Ce compte est géré par le super admin.", 403)
         m = lire("settings", "main")
         l, ok = inviter_lien(x, (m.data.get("brand") if m else "") or g.u.org.nom)
@@ -561,7 +616,7 @@ def create_app(url=None, rappels_auto=None):
     @app.get("/api/acces")
     @acces("admin")
     def acces_liste():
-        return jsonify([fiche(x) for x in g.s.scalars(select(User).where(User.org_id == g.u.org_id).order_by(User.nom))])
+        return jsonify([fiche(x) for x in g.s.scalars(select(User).where(User.org_id == g.u.org_id, User.role != "console").order_by(User.nom))])
 
     @app.post("/api/acces")
     @acces("admin")
@@ -583,7 +638,7 @@ def create_app(url=None, rappels_auto=None):
 
     def membre(id):
         x = g.s.get(User, id)
-        if not x or x.org_id != g.u.org_id:
+        if not x or x.org_id != g.u.org_id or x.role == "console":
             abort(404)
         return x
 
@@ -601,7 +656,7 @@ def create_app(url=None, rappels_auto=None):
         x, c = membre(id), request.get_json(silent=True) or {}
         if x.id == g.u.id:
             raise Refus("Vous ne pouvez pas modifier votre propre accès.")
-        if g.s.get(Super, x.id) and not g.sup:
+        if (g.s.get(Super, x.id) or g.s.get(Agent, x.id)) and not g.sup:
             raise Refus("Ce compte est géré par le super admin.", 403)
         a = fiche(x)
         x.role, x.client_id = role_ok(c)

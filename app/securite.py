@@ -13,7 +13,7 @@ from sqlalchemy import update
 from sqlalchemy.orm.attributes import flag_modified
 from werkzeug.security import check_password_hash, generate_password_hash
 from .journal import noter
-from .models import Double, Reglage, Super, User
+from .models import Agent, Double, Reglage, Super, User
 
 FACILES = ("motdepasse", "password", "azertyuiop", "qwertyuiop", "1234567890", "0123456789", "carnetflotte", "carnet-flotte")
 
@@ -79,7 +79,7 @@ def brancher(o):
         qr = cle = None
         if d and not d.actif:
             cle = base64.b32encode(secret(app, d)).decode()
-            nom = "Carnet de flotte"
+            nom = o.site()["marque"]
             qr = Markup(segno.make(f"otpauth://totp/{quote(nom)}:{quote(g.u.email)}?secret={cle}&issuer={quote(nom)}", error="m").svg_inline(scale=5, border=3, dark="#101719", light="#fff"))
             cle = " ".join(cle[i:i + 4] for i in range(0, len(cle), 4))
         return render_template("securite.html", d=d, qr=qr, cle=cle, ouverte=ouverte(g.s), sup=g.sup, admin=g.u.role == "admin", **k)
@@ -102,7 +102,7 @@ def brancher(o):
     def securite():
         if not g.u:
             return redirect(url_for("connexion"))
-        return page(exige="console" in request.args and g.sup)
+        return page(exige="console" in request.args)
 
     @app.post("/securite/mdp")
     def securite_mdp():
@@ -198,7 +198,7 @@ def brancher(o):
         x = g.s.get(User, id)
         if not x or x.org_id != g.u.org_id or x.id == g.u.id:
             raise Refus("Accès introuvable.", 404)
-        if g.s.get(Super, x.id):
+        if g.s.get(Super, x.id) or g.s.get(Agent, x.id) and not g.sup:
             raise Refus("Ce compte est géré par le super admin.", 403)
         if d := g.s.get(Double, x.id):
             g.s.delete(d)

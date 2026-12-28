@@ -1,0 +1,7 @@
+{% extends "console/base.html" %}{% import "console/_macros.html" as m with context %}{% block corps %}
+<div class="tt"><h1>Clients</h1>{% if peut('creer') %}<a class="bt pri" href="/super/clients/nouveau">Nouveau client</a>{% endif %}</div>
+<form class="cherche" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Nom de l'entreprise" aria-label="Chercher un client">{% if e %}<input type="hidden" name="etat" value="{{ e }}">{% endif %}<button>Chercher</button></form>
+<div class="puces"><a href="/super/clients"{% if not e %} aria-current="true"{% endif %}>Tous {{ total }}</a>{% for k, v in n.items() if v %}<a href="?etat={{ k|urlencode }}"{% if e == k %} aria-current="true"{% endif %}>{{ k }} {{ v }}</a>{% endfor %}</div>
+<section>{% for x in l %}{{ m.client(x) }}{% else %}<p class="mut vide">Aucun client ne correspond.</p>{% endfor %}</section>
+<p class="mut">La console montre les volumes, jamais les véhicules, les coûts ni les positions de vos clients.</p>
+{% endblock %}

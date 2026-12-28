@@ -9,7 +9,8 @@ from flask import Response, abort, g, jsonify, redirect, render_template, reques
 import segno
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
-from . import courriels, gps, ia, offre, whatsapp
+from PIL import Image, ImageOps
+from . import courriels, gps, ia, offre, push, whatsapp
 from .gps import distance
 from .journal import NOMS, noter, verifier
 from .models import Boitier, Code, Doc, EtatGps, Evenement, Fichier, Journal, Org, Position, Rappel, User, maintenant
@@ -17,6 +18,22 @@ from .schemas import ID
 
 SIGN = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"%PDF-", "application/pdf"))
 COTES = {"avant": "avant", "arriere": "arrière", "gauche": "côté gauche", "droite": "côté droit", "detail": "détail"}
+
+
+def vignette(b):
+    """Petite image pour les listes. En cas de doute, l'original."""
+    try:
+        i = Image.open(io.BytesIO(b))
+        if i.width * i.height > 40_000_000:
+            return b
+        i.draft("RGB", (640, 640))
+        i = ImageOps.exif_transpose(i).convert("RGB")
+        i.thumbnail((640, 640))
+        s = io.BytesIO()
+        i.save(s, "JPEG", quality=78)
+        return s.getvalue()
+    except Exception:
+        return b
 
 
 def regles(o, coll, id, data, ancien, v):
@@ -37,10 +54,10 @@ def regles(o, coll, id, data, ancien, v):
         if data.get("wa") and not data["phone"] or tel and not whatsapp.numero(tel, whatsapp.indicatif(conf)):
             raise Refus("Numéro WhatsApp invalide. Écrivez-le avec l'indicatif, par exemple +225 07 00 00 00 00.")
     elif coll == "remises":
-        passees = sorted((d for d in o.docs("remises") if d.data["v"] == v.id), key=lambda d: d.data["quand"] + str(d.version))
+        passees = sorted((d for d in o.docs("remises") if d.data["v"] == v.id), key=lambda d: (d.data["quand"], d.maj))
         dehors = passees and passees[-1].data["sens"] == "depart"
         if data["sens"] == "depart" and dehors:
-            raise Refus(f"Véhicule déjà sorti avec {passees[-1].data['who']}. Enregistrez d'abord son retour.", 409)
+            raise Refus(f"Véhicule déjà sorti avec {passees[-1].data['who'].rstrip('.')}. Enregistrez d'abord son retour.", 409)
         if data["sens"] == "retour" and not dehors:
             raise Refus("Ce véhicule n'est pas sorti.", 409)
         if data["sens"] == "depart":
@@ -54,8 +71,13 @@ def regles(o, coll, id, data, ancien, v):
             raise Refus(f"Kilométrage inférieur au dernier relevé ({v.data.get('km') or 0:.0f} km).")
         for i in [*data["photos"].values(), data["sign"]]:
             fichier(i)
-        data.update(quand=datetime.now().isoformat(timespec="seconds"), agent=g.u.nom, depart=passees[-1].id if dehors else "")
-        v.data, v.version = {**v.data, "km": data["km"], "kmDate": date.today().isoformat()} | ({"parking": data["parking"]} if data["sens"] == "retour" and data["parking"] else {}), v.version + 1
+        quand = g.get("saisi")
+        if quand and passees and quand.isoformat() <= passees[-1].data["quand"]:
+            quand = None
+        data.update(quand=(quand or datetime.now()).isoformat(timespec="seconds"), agent=g.u.nom, depart=passees[-1].id if dehors else "")
+        if quand:
+            data["differe"] = datetime.now().isoformat(timespec="seconds")  # reçu plus tard : le registre le montre
+        v.data, v.version = {**v.data, "km": data["km"], "kmDate": max(data["quand"][:10], v.data.get("kmDate") or "")} | ({"parking": data["parking"]} if data["sens"] == "retour" and data["parking"] else {}), v.version + 1
     elif coll == "entries":
         for k in ("photo", "photoKm"):
             if data[k] and (not ancien or data[k] != ancien.data.get(k)):
@@ -176,7 +198,7 @@ def brancher(o):
         if not f or f.org_id != g.u.org_id:
             abort(404)
         vehicule(f.v)
-        r = Response(f.donnees, mimetype=f.mime)
+        r = Response(vignette(f.donnees) if request.args.get("t") == "1" and f.mime.startswith("image/") else f.donnees, mimetype=f.mime)
         if f.mime == "application/pdf":
             r.headers["Content-Disposition"] = "attachment; filename=document.pdf"
         return r
@@ -232,7 +254,7 @@ def brancher(o):
         if g.u:
             d = o.lire("settings", "main")
         local = "//localhost" in base or "//127." in base
-        return render_template("guide.html", role=role, marque=(d.data.get("brand") if d else "") or "", adresse=None if local else base, svg=None if local else qr(base))
+        return render_template("guide.html", role=role, marque_e=(d.data.get("brand") if d else "") or "", adresse=None if local else base, svg=None if local else qr(base))
 
     @app.get("/api/passeport/<v>")
     @acces("admin", "equipe")
@@ -370,6 +392,7 @@ def brancher(o):
         if r and r["sens"] == "depart" or any("garage" in x and not x["fin"] for x in l) or s.get(Rappel, (org, cle)):
             return
         s.add(Rappel(org_id=org, cle=cle))
+        push.pousser(o.db, select(User.id).where(User.org_id == org, User.role == "admin"), f"Départ sans prise : {v.data['name']}", f"Démarré à {loc.strftime('%H:%M')} sans prise enregistrée.", f"/#v-{v.id}")
         t = f"{v.data['name']} {v.data.get('plate', '')}".strip() + f" a démarré à {loc.strftime('%H:%M')} sans prise enregistrée"
         dest = s.scalars(select(User.email).where(User.org_id == org, User.role == "admin", User.actif)).all()
         threading.Thread(target=lambda: [courriels.envoyer(e, f"Départ sans prise : {v.data['name']}", t + ".") for e in dest] + [whatsapp.alerter(o.db, org, t)]).start()

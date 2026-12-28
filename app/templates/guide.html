@@ -18,10 +18,10 @@
  ('Deux fois par an', ['Dans Parc, puis Inventaire, scannez tous les véhicules.', 'Cherchez les manquants avant de clore l\'inventaire.', 'Dans Gestion, puis Audit, lancez un audit et attribuez les actions.'])],
  'Tout dépend des saisies. Une seule personne doit être responsable de les vérifier.', 'Trop de choix à l\'écran ? « Passer au mode simple », en bas de page. Rien n\'est supprimé.')}[role] %}
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><title>{{ G[0] }} · Carnet de flotte</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><title>{{ G[0] }} · {{ marque() }}</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="{{ url_for('static', filename='theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guide.css') }}"></head><body class="gd">
 <div class="outils non"><a href="/{{ '#aide' if g.u }}">Retour</a><span class="row"><button class="pri" id="imprimer">Imprimer ou PDF</button></span></div>
-<header><div><p>{{ marque or 'Carnet de flotte' }}</p><h1>{{ G[0] }}</h1><p>{{ G[1] }}</p></div><div data-car="{{ {'conducteur': 'Utilitaire|#f2f4f4', 'client': 'Voiture|#b3262e', 'gestionnaire': 'Camion|#e2b21c'}[role] }}" aria-hidden="true"></div></header>
+<header><div><p>{{ marque_e or marque() }}</p><h1>{{ G[0] }}</h1><p>{{ G[1] }}</p></div><div data-car="{{ {'conducteur': 'Utilitaire|#f2f4f4', 'client': 'Voiture|#b3262e', 'gestionnaire': 'Camion|#e2b21c'}[role] }}" aria-hidden="true"></div></header>
 <main>{% for t, l in G[2] %}<section><h2>{{ t }}</h2><ol>{% for x in l %}<li>{{ x }}</li>{% endfor %}</ol></section>{% endfor %}</main>
 <p class="stop"><b>Important</b>{{ G[3] }}</p><footer><div><p>{{ G[4] }}</p><p class="tel">Votre contact et son numéro :<span></span></p></div>{% if svg %}<div class="qr">{{ svg|safe }}<small>{{ adresse.split('//')[1] }}</small></div>{% endif %}</footer>
 <script src="{{ url_for('static', filename='vitrine.js') }}"></script><script src="{{ url_for('static', filename='imprimer.js') }}"></script></body></html>

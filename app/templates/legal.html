@@ -1,0 +1,4 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>{{ titre }} · {{ marque() }}</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="{{ icone() }}"><script src="{{ url_for('static', filename='theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}"></head><body>
+<header><div class="wrap sh"><div class="top"><a href="/accueil">{{ marque() }}</a></div><h1>{{ titre }}</h1></div></header>
+<main class="wrap legal">{% for b in blocs %}<section>{% if b|length > 1 and b[0]|length < 80 %}<h2>{{ b[0] }}</h2><p>{{ b[1:]|join('\n') }}</p>{% else %}<p>{{ b|join('\n') }}</p>{% endif %}</section>{% endfor %}</main></body></html>

@@ -17,15 +17,21 @@ Installez Python 3.11 ou plus récent (python.org), puis dans le Terminal, depui
 
 La première fois, le script installe ce qu'il faut. Ouvrez http://localhost:5050 et touchez « Créer mon espace ». Les données vont dans `flotte.db` : copiez ce fichier dans le nouveau dossier quand vous changez de version. Sur Windows : `py -m venv .venv`, `.venv\Scripts\python -m pip install -r requirements.txt`, puis `.venv\Scripts\python -m flask --app app run --port 5050`.
 
-## Super admin
+## Console de gestion
 
-Le premier compte créé sur une installation est super admin. Il garde son propre espace et gère en plus toutes les entreprises à l'adresse `/super` : création, suspension, date de fin, nombre de véhicules, modules inclus, suppression. Il voit des volumes, pas le contenu des dossiers. En ligne, créez donc votre compte avant de donner le code d'inscription à quelqu'un.
+Le premier compte créé est propriétaire : en ligne, créez le vôtre avant de donner le code d'inscription. La console s'ouvre depuis Plus ou Aide, ou à l'adresse `/super`.
 
-    python -m app.cli super-admin adresse@exemple.fr   # ajouter un autre super admin
+- Clients : état, formule, limites, contact, nouveau lien d'accès. Les volumes seulement, jamais les véhicules, les coûts ni les positions.
+- Formules : nom, prix au mois et à l'année, véhicules, modules. Une formule publiée apparaît sur la page publique.
+- Paiements : vous notez l'argent reçu. La date de fin du client avance d'autant, sans perdre les jours restants, et un reçu est créé (ce n'est pas une facture). Annuler un paiement remet la date d'avant.
+- Demandes : le formulaire public arrive ici, avec une alerte. « Créer son espace » reprend les informations.
+- Page publique : nom de l'outil, textes, contacts, icône, monnaie, essai, pages légales. Un texte qui contient encore des crochets n'est pas publié.
+- Équipe : profils Gérant, Commercial, Comptable, Support, Éditeur du site. Une personne ajoutée n'entre que dans la console.
+- Double vérification : désactivée au départ, elle s'active pour toute la plateforme. Elle est alors exigée pour ouvrir la console, avec un nouveau code après 12 heures.
 
-La page d'accueil publique affiche l'adresse `CONTACT_EMAIL` si vous la renseignez.
+Le client et le propriétaire sont prévenus 15 jours avant la fin, 5 jours avant, puis à la fin. L'accès se ferme alors, les données restent.
 
-La console s'ouvre depuis Aide > Console de gestion. Vous y activez ou désactivez la double vérification pour toute la plateforme ; elle est désactivée au départ. Activée, elle est exigée en ligne pour ouvrir la console, avec un nouveau code après 12 heures.
+    python -m app.cli super-admin adresse@exemple.fr   # ajouter un autre propriétaire
 
 ## Sécurité du compte
 
@@ -65,7 +71,12 @@ Le code d'inscription permet de créer une nouvelle entreprise : donnez-le uniqu
 
 ## Application mobile
 
-Sur téléphone, l'outil prend la forme d'une application : barre du bas, gros boutons, scanner en plein écran. Pour l'installer : Plus > Installer l'application. Il faut une adresse en https. L'habillage est gardé sur le téléphone ; les données demandent toujours internet.
+Sur téléphone, l'outil prend la forme d'une application : barre du bas, gros boutons, scanner en plein écran. Pour l'installer : Plus > Installer l'application. Il faut une adresse en https. 
+
+Sans réseau : l'application s'ouvre avec les dernières données vues. Départs, retours, pleins, relevés, pannes, photos et contrôles d'inventaire sont gardés sur le téléphone, puis envoyés dans l'ordre quand l'application est ouverte et que le réseau revient. Un départ ou un retour reçu en retard garde l'heure du téléphone (7 jours au plus) et porte la mention « saisi hors réseau ». Si le serveur refuse une saisie, elle reste dans la liste d'attente avec la raison. Tout est effacé du téléphone à la déconnexion.
+
+Notifications : Plus > Activer les notifications, sur chaque appareil. Aucune clé à fournir, elles se déduisent de `SECRET_KEY` (la changer oblige chacun à les réactiver). Sur iPhone, il faut d'abord installer l'application. Administrateurs : échéances, relances, pannes, départs sans prise. Clients : échéances de leurs véhicules. Conducteurs : saisies oubliées.
+
 
 Pour le Google Play Store : créez le paquet Android sur pwabuilder.com à partir de votre adresse, puis ajoutez sur Render `ANDROID_PAQUET` (nom du paquet) et `ANDROID_EMPREINTE` (empreinte SHA-256 du certificat). Un compte développeur Google est nécessaire.
 
@@ -175,4 +186,4 @@ Un message « accepté » n'est pas forcément remis : les échecs signalés par
 
 ## Avant de vendre
 
-À prévoir : mentions légales, CGV et politique de confidentialité (l'IA transmet la fiche du véhicule et les photos à Anthropic), contrat de sous-traitance RGPD, sauvegardes vérifiées de la base, encaissement des abonnements.
+À prévoir : pages légales relues par un juriste (l'IA transmet la fiche du véhicule et les photos à Anthropic), contrat de sous-traitance RGPD, sauvegardes vérifiées de la base, encaissement des abonnements.

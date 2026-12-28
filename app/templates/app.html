@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><title>Carnet de flotte</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a2f38"><meta name="csrf" content="{{ csrf() }}">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="{{ url_for('static', filename='icone-192.png') }}"><link rel="apple-touch-icon" href="{{ url_for('static', filename='icone-192.png') }}">
+<html lang="fr"><head><meta charset="utf-8"><title>{{ marque() }}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a2f38"><meta name="csrf" content="{{ csrf() }}">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="{{ icone() }}"><link rel="apple-touch-icon" href="{{ icone() }}">
 <script src="{{ url_for('static', filename='theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Flotte"></head><body>
 <header><div class="wrap">
-<div class="top"><button id="m-ret" data-a="retour" aria-label="Retour" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span id="brand">Carnet de flotte</span><span class="row"><button id="b-set" hidden>Réglages</button><form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{{ csrf() }}"><button>Quitter</button></form><a id="m-moi" href="#plus" aria-label="Mon compte et plus" hidden></a></span></div>
+<div class="top"><button id="m-ret" data-a="retour" aria-label="Retour" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span id="brand">{{ marque() }}</span><span class="row"><button id="b-set" hidden>Réglages</button><form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{{ csrf() }}"><button>Quitter</button></form><a id="m-moi" href="#plus" aria-label="Mon compte et plus" hidden></a></span></div>
 <div class="hero"><div><h1 id="ttl">Chargement de vos véhicules…</h1><p id="sub"></p><select id="h-c" aria-label="Client affiché" hidden></select></div><div id="hcar" aria-hidden="true"></div></div>
 </div></header>
 <nav aria-label="Sections"><div class="wrap" id="tabs"></div><div class="wrap" id="tabs2"></div></nav>
 <div id="demo" hidden><div class="wrap"><span id="demo-t"></span><button id="b-quit">Quitter l'exemple</button></div></div>
-<p id="m-hors" role="status" hidden>Pas de connexion. Rien ne peut être enregistré pour le moment.</p>
+<button id="m-hors" data-a="attente" aria-live="polite" hidden></button>
 <main class="wrap" id="view"></main>
 <div class="wrap pied" id="pied"></div>
 

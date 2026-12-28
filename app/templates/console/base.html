@@ -1,0 +1,9 @@
+{% from "console/_macros.html" import jeton with context %}<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>{{ titre }} · Console</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a2f38"><meta name="robots" content="noindex">
+<link rel="icon" href="{{ icone() }}"><script src="{{ url_for('static', filename='theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}"></head><body class="cons">
+<header><div class="wrap"><div class="top"><span class="mq"><img src="{{ icone() }}" alt="" width="34" height="34">{{ marque() }}, console</span><span class="row">{% if g.u.role != 'console' %}<a class="bt" href="/">Mon espace</a>{% endif %}<form method="post" action="/deconnexion">{{ jeton() }}<button>Quitter</button></form></span></div></div></header>
+<nav aria-label="Console"><div class="wrap">{% for k, n, d in onglets %}<a href="/super{{ '/' ~ k if k }}"{% if k == onglet %} aria-current="page"{% endif %}>{{ n }}{% if k == 'demandes' and nouv %} <em>{{ nouv }}</em>{% endif %}</a>{% endfor %}</div></nav>
+<main class="wrap">
+{% if message %}<section class="ask" role="status"><p>{{ message }}</p>{% if lien %}<p class="lien">{{ lien }}</p><div><button type="button" data-copie="{{ lien }}">Copier le lien</button></div>{% endif %}</section>{% endif %}
+{% block corps %}{% endblock %}
+</main><script src="{{ url_for('static', filename='vitrine.js') }}"></script></body></html>

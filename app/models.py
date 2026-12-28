@@ -220,3 +220,104 @@ class Reglage(Base):
     __tablename__ = "reglages"
     cle: Mapped[str] = mapped_column(String(40), primary_key=True)
     valeur: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Abonnement(Base):
+    """Appareil qui accepte les notifications."""
+    __tablename__ = "abonnements"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    org_id: Mapped[int] = mapped_column(Integer)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    sub: Mapped[dict] = mapped_column(JSON)
+    cree: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+
+
+class Formule(Base):
+    """Offre commerciale proposée aux entreprises."""
+    __tablename__ = "formules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nom: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[str] = mapped_column(String(600), default="")
+    mensuel: Mapped[float | None] = mapped_column(Float)
+    annuel: Mapped[float | None] = mapped_column(Float)
+    max_vehicules: Mapped[int | None] = mapped_column(Integer)
+    modules: Mapped[list] = mapped_column(JSON, default=list)
+    publique: Mapped[bool] = mapped_column(Boolean, default=False)
+    vedette: Mapped[bool] = mapped_column(Boolean, default=False)
+    archivee: Mapped[bool] = mapped_column(Boolean, default=False)
+    ordre: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Contrat(Base):
+    """Ce que chaque entreprise a choisi. Les limites appliquées sont dans Offre."""
+    __tablename__ = "contrats"
+    org_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    formule_id: Mapped[int | None] = mapped_column(Integer)
+    periode: Mapped[str] = mapped_column(String(6), default="mois")  # essai, mois, an
+    prix: Mapped[float | None] = mapped_column(Float)
+
+
+class Paiement(Base):
+    """Encaissement constaté à la main. Il reste même si l'entreprise est supprimée."""
+    __tablename__ = "paiements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    client: Mapped[str] = mapped_column(String(120))
+    objet: Mapped[str] = mapped_column(String(160), default="")
+    montant: Mapped[float] = mapped_column(Float)
+    devise: Mapped[str] = mapped_column(String(3))
+    jour: Mapped[date] = mapped_column(Date)
+    moyen: Mapped[str] = mapped_column(String(30))
+    reference: Mapped[str] = mapped_column(String(80), default="")
+    debut: Mapped[date | None] = mapped_column(Date)
+    fin: Mapped[date | None] = mapped_column(Date)
+    avant: Mapped[date | None] = mapped_column(Date)
+    annule: Mapped[bool] = mapped_column(Boolean, default=False)
+    par: Mapped[str] = mapped_column(String(120))
+    cree: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+
+
+class Demande(Base):
+    """Message reçu depuis la page publique."""
+    __tablename__ = "demandes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cree: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+    nom: Mapped[str] = mapped_column(String(120))
+    societe: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(200))
+    tel: Mapped[str] = mapped_column(String(40), default="")
+    vehicules: Mapped[int | None] = mapped_column(Integer)
+    formule: Mapped[str] = mapped_column(String(60), default="")
+    message: Mapped[str] = mapped_column(String(1500), default="")
+    statut: Mapped[str] = mapped_column(String(10), default="nouvelle")
+    suivi: Mapped[str] = mapped_column(String(1500), default="")
+    org_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class Agent(Base):
+    """Membre de l'équipe qui gère la plateforme, avec un profil limité."""
+    __tablename__ = "agents"
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    org_id: Mapped[int] = mapped_column(Integer)
+    profil: Mapped[str] = mapped_column(String(12))
+
+
+class ActionConsole(Base):
+    __tablename__ = "actions_console"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quand: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+    qui: Mapped[str] = mapped_column(String(120))
+    quoi: Mapped[str] = mapped_column(String(400))
+
+
+class Site(Base):
+    """Contenu de la page publique et identité de l'éditeur."""
+    __tablename__ = "site"
+    cle: Mapped[str] = mapped_column(String(20), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class Media(Base):
+    __tablename__ = "medias"
+    cle: Mapped[str] = mapped_column(String(20), primary_key=True)
+    donnees: Mapped[bytes] = mapped_column(LargeBinary)

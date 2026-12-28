@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from . import courriels, offre, whatsapp
+from . import courriels, offre, push, whatsapp
 from .models import Doc, Evenement, Fichier, Org, Position, Rappel, User, maintenant
 from .regles import echeance, jour, rythme
 
@@ -105,6 +105,12 @@ def _envoyer(s, org, qui, dest, items, sujet, intro, fin, marque):
     return _tenter(s, org, qui, items, lambda pris: courriels.envoyer(dest, sujet, _texte(pris, intro, fin), marque))
 
 
+def _pousser(s, org, u, items, titre, url):
+    """Sur le téléphone de la personne, si elle a accepté les notifications."""
+    abos = push.abonnes(s, [u]) if items and push.actif() else []
+    return _tenter(s, org, f"p{u}", items, lambda pris: push.envoyer(s, abos, titre, push.resume(pris, nom_v), url, titre) > 0) if abos else 0
+
+
 def _texte(pris, intro, fin):
     par = defaultdict(list)
     for v, _, phrase in pris:
@@ -114,8 +120,8 @@ def _texte(pris, intro, fin):
 
 def lancer(moteur, auj=None):
     auj, total = auj or date.today(), 0
-    if not courriels.actif() and not whatsapp.actif():
-        log.warning("Rappels non envoyés : ni e-mail ni WhatsApp configurés")
+    if not courriels.actif() and not whatsapp.actif() and not push.actif():
+        log.warning("Rappels non envoyés : aucun canal configuré")
         return 0
     base = os.getenv("BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or ""
     with Session(moteur, expire_on_commit=False) as s:
@@ -145,6 +151,9 @@ def lancer(moteur, auj=None):
             for u in s.scalars(select(User).where(User.org_id == org.id, User.role == "admin", User.actif)).all():
                 total += _envoyer(s, org, f"u{u.id}", u.email, items, "Échéances de vos véhicules",
                                   f"Bonjour {u.nom},\n\nVoici les nouvelles échéances à traiter.", f"Ouvrir le planning : {base}", marque)
+                total += _pousser(s, org, u.id, items, "Échéances à traiter", "/#planning")
+            for u in s.scalars(select(User).where(User.org_id == org.id, User.role == "client", User.actif)).all():
+                total += _pousser(s, org, u.id, [i for i in items if i[0].get("client") == u.client_id], "Vos véhicules", "/#planning")
             ind = whatsapp.indicatif(conf)
             if whatsapp.actif() and offre.a(s, org.id, "whatsapp"):
                 if conf.get("waAdmin"):
@@ -181,12 +190,12 @@ def nettoyage(moteur):
 
 def demarrer(moteur):
     """Repère les arrêts toutes les 5 minutes. Le reste toutes les heures, entre 8 h et 20 h. Les envois déjà faits ne sont pas répétés."""
-    from . import auto, gps
+    from . import abonnement, auto, gps
 
     def boucle():
         n = 0
         while True:
-            for f in (gps.arrets, *((nettoyage, lancer, auto.quotidien) if n % 12 == 0 else ())):
+            for f in (gps.arrets, *((nettoyage, lancer, auto.quotidien, abonnement.rappeler) if n % 12 == 0 else ())):
                 try:
                     if f in (gps.arrets, nettoyage) or 8 <= datetime.now().hour < 20:
                         f(moteur)

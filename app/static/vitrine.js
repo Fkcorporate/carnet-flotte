@@ -14,4 +14,11 @@ for(const e of document.querySelectorAll('[data-car]')){const[t,c]=e.dataset.car
 for(const f of document.querySelectorAll('form[data-sur]'))f.addEventListener('submit',e=>{const i=f.querySelector('[name=confirme]');if(i&&i.value.trim()!==f.dataset.sur){e.preventDefault();i.setCustomValidity('Recopiez le nom exact.');i.reportValidity();i.oninput=()=>i.setCustomValidity('')}});
 for(const b of document.querySelectorAll('[data-copie]'))b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copie);b.textContent='Copié'}catch(e){getSelection().selectAllChildren(b.previousElementSibling)}};
 if(document.querySelector('[data-ligne]')){const f=()=>fetch('/sante',{cache:'no-store'}).then(r=>r.ok&&location.reload()).catch(()=>{});addEventListener('online',f);setInterval(f,3000)}
+for(const f of document.querySelectorAll('form[data-oui]'))f.addEventListener('submit',e=>{if(!confirm(f.dataset.oui))e.preventDefault()});
+for(const b of document.querySelectorAll('[data-modele]'))b.onclick=()=>{const t=document.getElementById(b.dataset.modele);if(!t.value.trim()||confirm('Remplacer le texte actuel ?'))t.value=document.getElementById('mod-'+b.dataset.modele).innerHTML.replace(/&amp;/g,'&');t.focus()};
+for(const a of document.querySelectorAll('[data-formule]'))a.addEventListener('click',()=>{const s=document.getElementById('d-fo');if(s)s.value=a.dataset.formule});
+{const c=document.getElementById('cl'),m=document.getElementById('mt'),o=document.getElementById('mo');if(c&&m&&o){let mien=true;m.oninput=()=>mien=false;const f=ch=>{const d=c.selectedOptions[0].dataset;if(ch&&d.mois)o.value=d.mois;if(mien||!m.value){mien=true;const p=+d.prix,n=+o.value;m.value=p&&n?Math.round(p/+d.mois*n):''}};c.onchange=()=>f(true);o.onchange=()=>f(false);f(true)}}
+{const n=document.getElementById('in'),l=['no','em'].map(i=>document.getElementById(i));if(n){const f=()=>l.forEach(i=>{i.disabled=!!n.value;i.required=!n.value});n.onchange=f;f()}}
+if(location.hash.startsWith('#d')){const d=document.getElementById(location.hash.slice(1));if(d?.tagName==='DETAILS')d.open=true}
+{const a=document.querySelector('.cons nav [aria-current]');if(a)a.parentElement.scrollLeft=a.offsetLeft-a.parentElement.offsetLeft-60}
 }
