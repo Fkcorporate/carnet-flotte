@@ -2,7 +2,7 @@
 @font-face{font-family:"Red Hat Display";font-weight:800;font-display:swap;src:url(fonts/red-hat-display-latin-800-normal.woff2) format("woff2")}
 @font-face{font-family:"Red Hat Text";font-weight:400;font-display:swap;src:url(fonts/red-hat-text-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:"Red Hat Text";font-weight:600;font-display:swap;src:url(fonts/red-hat-text-latin-600-normal.woff2) format("woff2")}
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1315);--ink:light-dark(#101719,#eef3f4);--mut:light-dark(#4f5d61,#a6b4b8);--line:light-dark(#d5dcde,#2b383c);--soft:light-dark(#e9eeef,#182124);--blue:light-dark(#0c3b46,#125566);--link:light-dark(#0b5f70,#86d3e0);--road:light-dark(#22282b,#1b2224);--red:#d3202a;--yel:#ffc917;--redt:light-dark(#b3151f,#ff8f94)}
+:root{color-scheme:light;--bg:light-dark(#fff,#0d1315);--ink:light-dark(#101719,#eef3f4);--mut:light-dark(#4f5d61,#a6b4b8);--line:light-dark(#d5dcde,#2b383c);--soft:light-dark(#e9eeef,#182124);--blue:light-dark(#0c3b46,#125566);--link:light-dark(#0b5f70,#86d3e0);--road:light-dark(#22282b,#1b2224);--red:#d3202a;--yel:#ffc917;--redt:light-dark(#b3151f,#ff8f94)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text","Segoe UI",Arial,sans-serif;overflow-x:clip}
@@ -106,3 +106,5 @@ dialog{border:0;border-radius:12px;background:var(--bg);color:var(--ink);width:m
 .debuts{background:var(--soft);border-radius:12px;padding:18px;margin-bottom:26px}.debuts>*{margin-block:0}.debuts .ech>span{display:flex;gap:10px;align-items:center}.debuts .ech>:last-child{flex:none}.debuts svg{width:24px;height:24px;flex:none}
 .aidec summary{cursor:pointer;font-weight:600;color:var(--link);padding-block:10px}.aidec ol{margin:4px 0 10px;padding-left:22px}.aidec li{margin-bottom:6px}
 .debuts em{font-style:normal;font-weight:600}
+.theme span{display:none}@media(min-width:700px){.theme{width:auto;display:inline-flex;gap:8px;align-items:center;padding-inline:12px}.theme span{display:inline}}
+#view section.debuts{display:block}.debuts>*+*{margin-top:8px}

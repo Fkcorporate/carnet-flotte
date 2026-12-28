@@ -52,6 +52,10 @@ Le code d'inscription permet de créer une nouvelle entreprise : donnez-le uniqu
 
 À sa première entrée, chaque personne voit une visite guidée en six étapes, selon son rôle. Elle ne revient pas ensuite ; on la relance depuis Aide. L'administrateur a aussi une liste « Premiers pas » sur le planning, qui se coche seule et peut être masquée. La page de connexion explique comment entrer la première fois.
 
+## Mode clair ou sombre
+
+L'outil s'ouvre en mode clair. Le bouton en haut de page, ou Aide, passe en sombre ; le choix est gardé sur l'appareil.
+
 ## Mode simple et guides
 
 Le mode simple réduit l'écran aux gestes courants : prendre, rendre, plein, compteur, panne et échéances urgentes. Les clients et les conducteurs commencent dans ce mode. Pour l'équipe, le réglage de départ est dans Réglages, ou à la création de l'entreprise dans la console super admin. Chacun change de mode en bas de page, sur son appareil. Ce n'est pas un droit d'accès : les droits restent ceux du rôle.
