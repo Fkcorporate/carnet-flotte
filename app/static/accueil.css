@@ -42,5 +42,6 @@ html:has(.acc2){scroll-behavior:smooth;scroll-padding-top:76px}
 @media(max-width:560px){#tete .theme{display:none}#tete .mq{line-height:1.15}}
 /* le titre laisse la place au téléphone du film */
 @media(min-width:821px){.dit h1{font-size:clamp(38px,min(4.050vw,9vh),74px);max-width:13.8em}.dit p{max-width:31em}.dit{padding-top:clamp(92px,12vh,140px)}}
-.film .verre{background:#062a33;border-color:#ffffff73}
+.acc2 .film .bt.verre{background:#062a33;border-color:#ffffff73}
 @media(max-width:820px) and (max-aspect-ratio:3/4){.film video{top:56px}.film{background-position:center 56px}}
+@media(max-width:820px){.dit .bt.verre.essai2{display:inline-flex}}

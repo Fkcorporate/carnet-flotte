@@ -1,7 +1,7 @@
 """Remplit une entreprise neuve de données fictives, pour montrer l'outil et un audit."""
 import random
-from datetime import date, datetime, timedelta
-from .models import Doc
+from datetime import date, datetime, timedelta, timezone
+from .models import Doc, EtatGps
 from .schemas import SCHEMAS, nettoyer
 
 PARC = [("Hilux 01", "Toyota", "Hilux", "Utilitaire", "Diesel", 80, 14500000), ("Hilux 02", "Toyota", "Hilux", "Utilitaire", "Diesel", 80, 13800000), ("Corolla 01", "Toyota", "Corolla", "Voiture", "Essence", 50, 9200000),
@@ -70,3 +70,13 @@ def remplir(s, org_id, par, cur="XOF"):
         if k not in (7, 9):
             add("scans", {"c": c, "v": v, "etat": "ok", "lieu": "Siège"}, {"quand": J(13) + "T09:00", "agent": "Démonstration"})
     add("issues", {"v": ids[5][0], "what": "Voyant moteur allumé", "sev": "À réparer vite", "date": J(3), "who": QUI[0]})
+    # pour la vue du patron : deux véhicules oubliés, un autre garé la nuit hors des parkings
+    for nom, ma, mo, val, achat, usage, lieu in (("Fortuner 01", "Toyota", "Fortuner", 27500000, 118, None, "Parking annexe"), ("Prado 01", "Toyota", "Prado", 34000000, 400, 63, "Parking du siège")):
+        v = add("vehicles", {"name": nom, "marque": ma, "model": mo, "type": "Voiture", "fuel": "Diesel", "tank": 87, "value": F(val), "plate": f"{1700 + achat} XX 01", "parking": lieu, "color": "#20262a" if usage else "#f2f4f4", "km": 18400 if usage else 35, "kmDate": J(usage or achat), "buyDate": J(achat), "buyPrice": F(val),
+                             "tasks": [{"id": "as", "kind": "doc", "name": "Assurance", "due": J(-120), "months": 12}]})
+        for sens, jj, x in (("depart", usage + 2, 18100), ("retour", usage, 18400)) if usage else ():
+            add("remises", {"v": v, "sens": sens, "who": QUI[1], "km": x, "energie": 50, "sign": "demo", "equip": []}, {"quand": J(jj) + "T09:00:00", "agent": "Démonstration", "depart": "", "reserve": "", "sign": ""})
+    add("lieux", {"name": "Parking du siège", "genre": "Parking", "lat": 5.3237, "lon": -4.0166, "rayon": 150})
+    add("lieux", {"name": "Parking annexe", "genre": "Parking", "lat": 5.2997, "lon": -3.9850, "rayon": 150})
+    hier = datetime.combine(auj - timedelta(days=1), datetime.min.time().replace(hour=19, minute=12)).astimezone(timezone.utc).replace(tzinfo=None)
+    s.add(EtatGps(org_id=org_id, v=ids[4][0], marche=False, contact=False, depuis=hier, bouge=hier, lat=5.3599, lon=-3.9861, lieu="", genre=""))

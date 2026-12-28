@@ -12,7 +12,7 @@ from .rapport import argent
 
 DEFAUT = {"marque": "Carnet de flotte", "titre": "Vos véhicules suivis, du premier kilomètre à la revente",
           "accroche": "Révisions, papiers, conducteurs, pannes et coûts au même endroit, sur ordinateur et sur téléphone.",
-          "email": "", "tel": "", "whatsapp": "", "devise": "XOF", "prix": "oui", "formulaire": "oui", "essai": 15, "essai_formule": None,
+          "email": "", "tel": "", "whatsapp": "", "devise": "XOF", "prix": "oui", "formulaire": "oui", "essai": 15, "essai_formule": None, "libre": "",
           "raison": "", "adresse": "", "immat": "", "mentions": "", "confidentialite": "", "cgv": ""}
 PAGES = {"mentions-legales": ("mentions", "Mentions légales"), "confidentialite": ("confidentialite", "Confidentialité"), "conditions": ("cgv", "Conditions de vente")}
 MODELES = {
@@ -104,8 +104,16 @@ def brancher(o):
             g.icone = hashlib.sha256(m.donnees).hexdigest()[:10] if m else ""
         return url_for("icone_servie", n=n, v=g.icone) if g.icone else url_for("static", filename=f"icone-{n}.png")
 
-    app.jinja_env.globals.update(site=site, icone=icone, marque=lambda: site()["marque"])
-    o.site, o.icone = site, icone
+    def essai_libre():
+        """Formule offerte à l'essai quand l'inscription est libre. Sans formule choisie, l'inscription reste fermée."""
+        if "essai_libre" not in g:
+            i = site()["essai_formule"] if site()["libre"] == "oui" or os.getenv("INSCRIPTION") == "ouverte" else None
+            f = g.s.get(Formule, i) if i and g.get("s") else None
+            g.essai_libre = f if f and not f.archivee else None
+        return g.essai_libre
+
+    app.jinja_env.globals.update(site=site, icone=icone, marque=lambda: site()["marque"], essai_libre=essai_libre)
+    o.site, o.icone, o.essai_libre = site, icone, essai_libre
 
     @app.get("/icone-<int:n>.png")
     def icone_servie(n):

@@ -60,7 +60,7 @@ Le code d'inscription permet de créer une nouvelle entreprise : donnez-le uniqu
 | Variable | Effet |
 |---|---|
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | SMTP à la place de Brevo |
-| `INSCRIPTION=ouverte` | inscription libre, sans code |
+| `INSCRIPTION=ouverte` | inscription libre, sans code. Se règle plutôt dans la console, Page publique, Vente et reçus |
 | `IA_QUOTA_MENSUEL` | demandes IA par entreprise et par mois (200 par défaut) |
 | `ANTHROPIC_MODEL` | modèle utilisé (`claude-sonnet-5-6` par défaut) |
 | `TZ` | fuseau horaire, `Africa/Abidjan` par exemple |
@@ -121,6 +121,16 @@ Véhicules > Importer. Fichiers .xlsx ou .csv, 1 000 véhicules et 6 Mo au maxim
 - **Journal** : chaque ligne porte l'empreinte de la précédente. « Vérifier l'intégrité » détecte une ligne retouchée directement dans la base. Une personne qui aurait accès à la base et recalculerait toute la suite ne serait pas détectée : limitez cet accès.
 - **Passeport** : page publique, activée véhicule par véhicule, sans prix ni noms de personnes. Elle affiche des informations déclarées, pas certifiées.
 - **Fichiers** : photos et PDF sont stockés dans la base, 500 Mo par entreprise (`STOCKAGE_MO`). Surveillez la taille du disque de la base dans Render.
+
+## Vue patron
+
+Suivi > Vue patron, réservée aux administrateurs. Sur téléphone : Plus > Gestion, ou le bandeau jaune de l'accueil.
+
+- **Véhicules qui dorment** : ni prise, ni plein, ni compteur en hausse, ni déplacement GPS depuis 30 jours (réglable, 0 pour arrêter). Un véhicule au garage ou sorti sans GPS n'est pas compté. « Décider » note le choix (remettre en service, louer, vendre, réserve) et suspend l'alerte jusqu'à la date voulue.
+- **La nuit ailleurs** : véhicule vu par GPS, garé depuis la veille hors des lieux de type Parking, Garage ou Site. Il faut avoir enregistré ses parkings sur la carte. Une mission avec une date de retour à venir ne déclenche rien. La fiche du véhicule permet d'autoriser la nuit chez le conducteur. Un véhicule déplacé en dehors des horaires GPS n'est pas vu.
+- **Dehors** et **pas retrouvés au dernier inventaire** complètent la page.
+
+Les alertes partent aux administrateurs avec les relances : une fois par mois pour un véhicule qui dort, une fois par semaine pour une nuit ailleurs, jamais avant 6 h.
 
 ## Ce que l'outil fait seul
 

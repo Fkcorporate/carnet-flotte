@@ -2,10 +2,10 @@
 import logging
 import os
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from . import courriels, offre, push, whatsapp
+from . import courriels, offre, patron, push, whatsapp
 from .models import Doc, EtatGps, Org, User, maintenant
 from .rappels import _pousser, _tenter, nom_v
 from .regles import jour
@@ -108,7 +108,11 @@ def _relancer(s, org, conf, marque, comptes, chefs, base, auj):
         n += _mail(s, org, f"r{i}", u["email"], l, "Votre véhicule : une saisie à faire", f"Bonjour {u['nom']},\n\nIl manque une information pour tenir le suivi à jour.", f"Cela prend une minute : {base}\n\nMerci,\n{marque}", marque)
         n += _pousser(s, org, i, l, "Une saisie à faire", "/")
     stock = [({"id": p["id"], "name": "Stock"}, f"stock|{q:g}|{x:g}", f"{p['name']} : il reste {x:g}, proposition d'achat {q:g}") for p, x, q in achats(d)] if offre.a(s, org.id, "inventaire") else []
-    tout = [(v, k, p) for v, k, p, _ in L] + stock
+    a = patron.alertes(*patron.contexte(s, org.id), conf, auj, {v["id"] for v, k, _, _ in L if k.startswith(("retour|", "garé|"))})
+    if datetime.now().hour < 6:  # la nuit n'est pas finie : on attend le matin
+        a = [x for x in a if not x[1].startswith(("nuit|", "soir|"))]
+    dorment = {v["id"] for v, k, _ in a if k.startswith("dort|")}
+    tout = a + [(v, k, p) for v, k, p, _ in L if not (k.startswith("km|") and v["id"] in dorment)] + stock
     for u in chefs:
         n += _mail(s, org, f"r{u['id']}", u["email"], tout, "À relancer dans votre parc", f"Bonjour {u['nom']},\n\nVoici ce qui attend une saisie ou une décision. Les conducteurs qui ont un accès ont déjà été relancés.", f"Ouvrir l'outil : {base}", marque)
         n += _pousser(s, org, u["id"], tout, "À relancer", "/")

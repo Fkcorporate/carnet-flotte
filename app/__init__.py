@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
-from . import abonnement, audit, courriels, gps, ia, importer, offre, parc, push, rappels, rapport, securite, site, superadmin, whatsapp
+from . import abonnement, audit, courriels, gps, ia, importer, offre, parc, patron, push, rappels, rapport, securite, site, superadmin, whatsapp
 from .journal import NOMS, ecarts, noter, titre
 from .models import Abonnement, Agent, Base, Boitier, Code, Doc, EtatGps, Evenement, Essai, Formule, Lien, Org, Position, Super, User, Vu, maintenant, moteur
 from .schemas import ID, IMMUABLE, LIEES, SCHEMAS, STAFF_ECRIT, STAFF_LIT, Invalide, nettoyer
@@ -120,7 +120,8 @@ def create_app(url=None, rappels_auto=None):
             session["csrf"] = secrets.token_urlsafe(24)
         return session["csrf"]
     app.jinja_env.globals["csrf"] = csrf
-    app.jinja_env.globals["inscriptible"] = lambda: not prod or os.getenv("INSCRIPTION") == "ouverte" or bool(os.getenv("CODE_INSCRIPTION"))
+    app.jinja_env.globals["inscriptible"] = lambda: not prod or os.getenv("INSCRIPTION") == "ouverte" or bool(os.getenv("CODE_INSCRIPTION")) or bool(o.essai_libre())
+    app.jinja_env.globals["sur_code"] = lambda: bool(os.getenv("CODE_INSCRIPTION")) and os.getenv("INSCRIPTION") != "ouverte" and not o.essai_libre()
 
     @app.errorhandler(Refus)
     def refus(e):
@@ -242,12 +243,16 @@ def create_app(url=None, rappels_auto=None):
 
     @app.route("/inscription", methods=["GET", "POST"])
     def inscription():
-        ouverte, code, err = os.getenv("INSCRIPTION") == "ouverte", os.getenv("CODE_INSCRIPTION", ""), None
+        ouverte, code, err = os.getenv("INSCRIPTION") == "ouverte" or bool(o.essai_libre()), os.getenv("CODE_INSCRIPTION", ""), None
         if not ouverte and not code and prod:
             raise Refus("Les inscriptions sont fermées.", 403)
         if request.method == "POST":
-            freiner(f"insc:{request.remote_addr}", 10)
             f = request.form
+            if f.get("site"):  # champ invisible, rempli seulement par les robots
+                return redirect(url_for("connexion"))
+            freiner(f"insc:{request.remote_addr}", 10)
+            if o.essai_libre():
+                freiner("insc", 60, 60)
             try:
                 if code and not ouverte and not hmac.compare_digest(f.get("code", "").strip().encode(), code.encode()):
                     raise Refus("Code d'inscription incorrect.")
@@ -258,12 +263,15 @@ def create_app(url=None, rappels_auto=None):
                 u = User(org=org, email=e, nom=nom, role="admin", mdp=mdp_ok(f.get("mdp", ""), soc, nom, e.split("@")[0]))
                 g.s.add_all([org, u])
                 g.s.flush()
-                g.s.add(Doc(org_id=org.id, coll="settings", id="main", data={"brand": soc, "cur": "EUR", "days": 30, "mailClients": ""}))
-                if not g.s.scalar(select(Super.user_id).limit(1)):
+                g.s.add(Doc(org_id=org.id, coll="settings", id="main", data={"brand": soc, "cur": o.site()["devise"] if o.site()["essai_formule"] else "EUR", "days": 30, "mailClients": ""}))
+                premier = not g.s.scalar(select(Super.user_id).limit(1))
+                if premier:
                     g.s.add(Super(user_id=u.id))
                 elif (i := o.site()["essai_formule"]) and (f := g.s.get(Formule, i)):
                     abonnement.appliquer(g.s, org.id, f, "essai", essai=o.site()["essai"])
                 g.s.commit()
+                if not premier:
+                    o.alerter_console("clients", f"Nouveau client : {soc}", f"{nom}\n{e}\n\nSon espace vient d'être créé.", f"/super/entreprises/{org.id}")
                 return connecter(u)
             except IntegrityError:
                 g.s.rollback()
@@ -575,6 +583,7 @@ def create_app(url=None, rappels_auto=None):
 
     o = SimpleNamespace(prod=prod, entrer=entrer, exiger=exiger, place=place, inviter_lien=inviter_lien, email_ok=email_ok, freiner=freiner, app=app, db=db, Refus=Refus, acces=acces, docs=docs, lire=lire, a_moi=a_moi, tracer=tracer, url_base=url_base, empreinte=empreinte, quota_ia=lambda: quota_ia())
     parc.brancher(o)
+    patron.brancher(o)
     securite.brancher(o)
     importer.brancher(o)
     whatsapp.brancher(o)

@@ -511,7 +511,10 @@ def brancher(o):
                 raise Refus("Numéro WhatsApp invalide. Écrivez-le avec l'indicatif, par exemple +225 07 00 00 00 00.")
             d["prix"], d["formulaire"] = ("oui" if f.get(k) == "1" else "" for k in ("prix", "formulaire"))
         elif partie == "vente":
-            i = nombre("essai_formule", True)
+            i, libre = nombre("essai_formule", True), f.get("libre") == "1"
+            if libre and not (i and (x := g.s.get(Formule, i)) and not x.archivee):
+                raise Refus("Choisissez d'abord la formule donnée pendant l'essai. Sans elle, chaque inscrit aurait tout, sans limite de durée.")
+            d["libre"] = "oui" if libre else ""
             d.update(devise="EUR" if f.get("devise") == "EUR" else "XOF", essai=nombre("essai", True, 365) or 15, essai_formule=i if i and g.s.get(Formule, i) else None, raison=texte("raison"), adresse=texte("adresse", 240), immat=texte("immat"))
         elif partie == "legal":
             for k, titre in site.PAGES.values():

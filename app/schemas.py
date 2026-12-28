@@ -134,7 +134,8 @@ SCHEMAS = {
                  "driver": txt(120), "km": nb(1e7), "kmDate": jour(), "kmMonth": nb(1e5), "client": ident(),
                  "color": couleur, "value": nb(), "note": txt(2000), "tasks": taches,
                  "marque": txt(60), "serviceDate": jour(), "patente": txt(60), "patenteAn": annee, "station": txt(60), "stationAn": annee,
-                 "parking": txt(120), "vin": txt(30), "carteGrise": txt(40), "buyDate": jour(), "buyPrice": nb(), "sellDate": jour(), "photo": ident(), "tank": nb(5000)},
+                 "parking": txt(120), "vin": txt(30), "carteGrise": txt(40), "buyDate": jour(), "buyPrice": nb(), "sellDate": jour(), "photo": ident(), "tank": nb(5000),
+                 "nuit": choix("", "oui"), "decision": choix("", "À remettre en service", "À louer", "À vendre", "En réserve"), "decisionLe": jour(), "rappelLe": jour()},
     "clients": {"wa": choix("", "oui"), "name": txt(120, True), "contact": txt(120), "phone": txt(40), "email": txt(200), "note": txt(2000)},
     "entries": {"v": ident(True), "date": jour(True), "cat": choix(*CATS), "label": txt(200), "cost": nb(), "km": nb(1e7),
                 "qty": nb(1e6), "garage": txt(120), "note": txt(2000), "pieces": txt(1000), "photo": ident(), "photoKm": ident(), "rp": txt(60), "rpos": txt(80), "rnb": nb(1000), "rref": txt(120)},
@@ -154,9 +155,9 @@ SCHEMAS = {
     "scans": {"c": ident(True), "v": ident(True), "etat": choix("ok", "anomalie"), "lieu": txt(120), "note": txt(500)},
     "zones": {"name": txt(120, True), "v": ident(), "lat": coord(90), "lon": coord(180), "rayon": nb(1e6)},
     "settings": {"gpsDe": heure, "gpsA": heure, "gpsWe": choix("", "oui"), "brand": txt(120), "cur": choix("EUR", "XOF"), "days": nb(365), "mailClients": choix("", "oui"),
-                 "demo": choix("", "oui"), "simple": choix("", "oui"), "autoRelance": choix("oui", "non"), "autoRapport": choix("", "oui"), "autoAudit": choix("", "oui"), "autoGarage": choix("oui", "non"), "relKm": nb(365), "alVt": nb(365), "alAss": nb(365), "alStat": nb(365), "alPat": nb(365), "alVid": nb(100000), "waClients": choix("", "oui"), "waAdmin": txt(40), "indicatif": choix("", *INDICATIFS)},
+                 "demo": choix("", "oui"), "simple": choix("", "oui"), "autoRelance": choix("oui", "non"), "autoRapport": choix("", "oui"), "autoAudit": choix("", "oui"), "autoGarage": choix("oui", "non"), "relKm": nb(365), "dortJ": nb(365), "autoNuit": choix("gps", "tous", "non"), "alVt": nb(365), "alAss": nb(365), "alStat": nb(365), "alPat": nb(365), "alVid": nb(100000), "waClients": choix("", "oui"), "waAdmin": txt(40), "indicatif": choix("", *INDICATIFS)},
 }
-DEFAUT = {"autoRapport": "", "autoAudit": "", "autoRelance": "oui", "autoGarage": "oui", "auto": "", "demo": "", "simple": "", "mailClients": "", "waClients": "", "indicatif": "", "wa": "", "days": 30, "gpsDe": "07:00", "gpsA": "20:00", "gpsWe": ""}
+DEFAUT = {"autoNuit": "gps", "nuit": "", "decision": "", "autoRapport": "", "autoAudit": "", "autoRelance": "oui", "autoGarage": "oui", "auto": "", "demo": "", "simple": "", "mailClients": "", "waClients": "", "indicatif": "", "wa": "", "days": 30, "gpsDe": "07:00", "gpsA": "20:00", "gpsWe": ""}
 STAFF_LIT = {"pieces", "mouvements", "campagnes", "scans", "zones"}
 STAFF_ECRIT = STAFF_LIT | {"clients", "equipements", "papiers", "affectations", "sejours", "lieux"}
 IMMUABLE = {"remises", "mouvements"}
