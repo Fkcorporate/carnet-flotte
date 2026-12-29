@@ -7,3 +7,6 @@
 .ci article{border:1px solid var(--line);border-radius:12px;overflow:hidden}.ci .plate{font-size:22px}.ci header img{width:100%;max-height:220px;object-fit:cover;border-radius:8px 8px 0 0}.ci dl{margin:0;padding:18px 26px;display:grid;grid-template-columns:1fr 1fr;column-gap:34px}.ci dl div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:9px 0}.ci dt{color:var(--mut)}.ci dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}.ci footer{padding:4px 26px 22px}.ci footer>div:first-child{gap:4px}
 @media(max-width:620px){.ci dl{grid-template-columns:minmax(0,1fr);padding-inline:16px}.ci footer{padding-inline:16px}}
 @media print{.ci dl{grid-template-columns:1fr 1fr}}
+
+.ci article>section{padding-top:6px;break-inside:avoid}.ci article>section h2{font-size:20px;padding:12px 26px 0}.ci article>section dl{padding-top:6px;padding-bottom:12px}.ci .dep{overflow-x:auto;padding:8px 26px 14px}.ci table{width:100%;border-collapse:collapse;font-size:14px}.ci th,.ci td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}.ci th{color:var(--mut);font-weight:400}
+@media(max-width:620px){.ci article>section h2,.ci .dep{padding-inline:16px}.ci table{min-width:620px}}

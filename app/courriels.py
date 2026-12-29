@@ -16,7 +16,7 @@ def actif():
 
 
 def envoyer(a, sujet, texte, nom="Carnet de flotte", pieces=()):
-    """pieces : liste de (nom de fichier, octets), en Excel."""
+    """pieces : liste de (nom de fichier, octets), en Excel ou en PDF."""
     if not actif():
         return False
     de, sujet = os.environ["EMAIL_FROM"], " ".join(sujet.split())[:180]
@@ -35,7 +35,7 @@ def envoyer(a, sujet, texte, nom="Carnet de flotte", pieces=()):
         m["From"], m["To"], m["Subject"] = formataddr((nom, de)), a, sujet
         m.set_content(texte)
         for n, b in pieces:
-            m.add_attachment(b, maintype="application", subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename=n)
+            m.add_attachment(b, maintype="application", subtype="pdf" if n.endswith(".pdf") else "vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename=n)
         port = int(os.getenv("SMTP_PORT", "587"))
         ctx = ssl.create_default_context()
         if port == 465:

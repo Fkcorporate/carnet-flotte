@@ -50,6 +50,15 @@ def ecarts(avant, apres):
                     ch = [c for c in {**t, **w} if (t.get(c) or None) != (w.get(c) or None)]
                     if ch:
                         out["Échéance " + (w or t)["name"]] = [_court({c: t.get(c) for c in ch}) if t else None, _court({c: w.get(c) for c in ch}) if w else None]
+        elif k in ("pneus", "infos"):
+            # une ligne par pneu ou information : on lit d'un coup d'oeil quel numéro a changé de place
+            c, n = ("pos", "Pneu ") if k == "pneus" else ("nom", "")
+            x, y = {t[c]: t for t in a or []}, {t[c]: t for t in b or []}
+            dit = (lambda t: t and (" ".join(z for z in (t.get("marque"), t.get("dim"), t.get("numero") and "n° " + t["numero"]) if z) or "sans numéro")) if k == "pneus" else (lambda t: t and t["valeur"])
+            for i in list(x) + [i for i in y if i not in x]:
+                if {**(x.get(i) or {}), "id": 0} != {**(y.get(i) or {}), "id": 0}:
+                    p, q = dit(x.get(i)), dit(y.get(i))
+                    out[(n + i.lower() if n else i)[:90]] = [_court(p), _court(q)] if p != q else [_court(p), "détails modifiés"]
         else:
             out[k] = [_court(a), _court(b)]
     return out

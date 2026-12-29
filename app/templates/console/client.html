@@ -1,6 +1,6 @@
 {% extends "console/base.html" %}{% import "console/_macros.html" as m with context %}{% block corps %}
 <p><a href="/super/clients">Tous les clients</a></p>
-<div class="tt"><div><h1>{{ x.nom }}</h1><p class="et">{{ m.etat(x.etat) }} {{ m.reste(x) }}</p></div>{% if peut('paiements') and not x.moi %}<a class="bt pri" href="/super/paiements?client={{ x.id }}#neuf">Enregistrer un paiement</a>{% endif %}</div>
+<div class="tt"><div><h1>{{ x.nom }}</h1><p class="et">{{ m.etat(x.etat) }} {{ m.reste(x) }}</p></div>{% if peut('paiements') and not x.moi %}<span class="row">{% if fact %}<a class="bt" href="/super/factures/nouveau?client={{ x.id }}">Faire une facture</a>{% endif %}<a class="bt pri" href="/super/paiements?client={{ x.id }}#neuf">Enregistrer un paiement</a></span>{% endif %}</div>
 <section class="chif"><div><b>{{ x.vehicules }}{% if x.offre.max_vehicules is not none %}<i> / {{ x.offre.max_vehicules }}</i>{% endif %}</b><span>véhicule{{ 's' if x.vehicules > 1 }}</span></div><div><b>{{ x.comptes }}</b><span>compte{{ 's' if x.comptes > 1 }}</span></div><div><b>{{ x.mo }} Mo</b><span>de fichiers</span></div><div><b>{{ x.ia }}</b><span>demande{{ 's' if x.ia > 1 }} IA ce mois-ci</span></div></section>
 <div class="deux">
 <section><h2>Formule</h2><p>{% if x.formule %}<b>{{ x.formule.nom }}</b>{% if x.contrat.periode == 'essai' %}, en essai{% elif x.contrat.prix %}, {{ argent(x.contrat.prix) }} par {{ 'an' if x.contrat.periode == 'an' else 'mois' }}{% endif %}{% else %}Aucune formule. Les limites sont réglées à la main.{% endif %}</p>

@@ -3,6 +3,8 @@ import io
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from flask import Response, abort, g, render_template, request
+from . import fiche, monnaie
+from .monnaie import argent
 from .gps import publics
 from .regles import echeance, jour, rythme
 
@@ -133,14 +135,14 @@ def classeur(r, cur):
                 elif isinstance(x, date):
                     c.number_format = "DD/MM/YYYY"
                 elif isinstance(x, float):
-                    c.number_format = "#,##0" if cur == "XOF" else "#,##0.00"
+                    c.number_format = "#,##0" + ("." + "0" * monnaie.decimales(cur) if monnaie.decimales(cur) else "")
                 if i == 1:
                     c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="0C3B46")
         for j, t in enumerate(tetes, 1):
             f.column_dimensions[get_column_letter(j)].width = min(45, max([len(str(t))] + [len(str(l[j - 1] or "")) for l in lignes[:200]]) + 3)
         f.freeze_panes = "A2"
         f.auto_filter.ref = f.dimensions
-    F, m = r["fiches"], "FCFA" if cur == "XOF" else "€"
+    F, m = r["fiches"], monnaie.symbole(cur)
     nom = lambda f: [f["v"]["name"], f["v"].get("plate") or ""]
     feuille("Synthèse", ["Véhicule", "Plaque", "Situation", "Détail", "Affectation", f"Dépenses ({m})", "Km parcourus", f"Coût au km ({m})", "Litres", "Jours en mission", "Jours au garage", "Jours disponibles", "Pannes"],
             [nom(f) + [f["etat"], f["detail"], f["affectation"]["lieu"] if f["affectation"] else "", float(f["total"]), f["km"], round(f["parkm"], 2) if f["parkm"] else None, f["litres"], f["mission"], f["garage"], f["libre"], len(f["pannes"])] for f in F])
@@ -154,14 +156,6 @@ def classeur(r, cur):
     b = io.BytesIO()
     w.save(b)
     return b.getvalue()
-
-
-def argent(cur):
-    def f(n):
-        if n is None:
-            return "–"
-        return (f"{n:,.0f}" if cur == "XOF" else f"{n:,.2f}").replace(",", "\u202f").replace(".", ",") + ("\u00a0FCFA" if cur == "XOF" else "\u00a0€")
-    return f
 
 
 def brancher(o):
@@ -191,13 +185,13 @@ def brancher(o):
         r, a, b, conf, seul = preparer()
         entier = a.day == 1 and (b + timedelta(days=1)).day == 1 and (a.year, a.month) == (b.year, b.month)
         return render_template("rapport.html", r=r, periode=f"{MOIS[a.month - 1].capitalize()} {a.year}" if entier else f"Du {fr(a.isoformat())} au {fr(b.isoformat())}", seul=seul, demo=conf.get("demo") == "oui", encours=b > date.today(),
-                               marque=conf.get("brand") or g.u.org.nom, argent=argent(conf.get("cur", "EUR")), fr=fr, frh=frh, q=request.query_string.decode(), jourj=fr(date.today().isoformat()), maxi=max([x[1] for x in r["mois"]] + [1]))
+                               marque=conf.get("brand") or g.u.org.nom, argent=argent(conf.get("cur", monnaie.DEFAUT)), fr=fr, frh=frh, q=request.query_string.decode(), jourj=fr(date.today().isoformat()), maxi=max([x[1] for x in r["mois"]] + [1]))
 
     @app.get("/rapport.xlsx")
     @o.acces("admin", "equipe", "client")
     def rapport_excel():
         r, a, b, conf, _ = preparer()
-        return Response(classeur(r, conf.get("cur", "EUR")), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f"attachment; filename=rapport-vehicules-{a}-{b}.xlsx"})
+        return Response(classeur(r, conf.get("cur", monnaie.DEFAUT)), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f"attachment; filename=rapport-vehicules-{a}-{b}.xlsx"})
 
     @app.get("/carte/<v>")
     @o.acces()
@@ -213,4 +207,9 @@ def brancher(o):
         L = [("Marque", d.get("marque")), ("Modèle", d.get("model")), ("Type", d.get("type")), ("Énergie", d.get("fuel")), ("Année", int(d["year"]) if d.get("year") else ""), ("Couleur", TEINTES.get(d.get("color"), "")), ("N° de châssis", d.get("vin")), ("N° de carte grise", d.get("carteGrise")),
              ("Date d'acquisition", fr(d.get("buyDate"))), ("Mise en service", fr(d.get("serviceDate"))), ("Lieu d'affectation", af[0]["lieu"] if af else ""), ("Affecté le", fr(af[0]["date"]) if af else ""), ("Attribué à", (af[0].get("who") if af else "") or d.get("driver")), ("Propriétaire", c.data["name"] if c else ""),
              ("Visite technique", doc("technique")), ("Assurance", doc("assurance")), (f"Patente {d.get('patenteAn') or ''}", d.get("patente")), (f"Stationnement {d.get('stationAn') or ''}", d.get("station")), ("Kilométrage", f"{d['km']:,.0f} km".replace(",", "\u202f") if d.get("km") is not None else ""), ("Situation", ", ".join(y for y in etat if y))]
-        return render_template("identite.html", v=d, l=L, id=x.id, af=af, fr=fr, marque=(s.data.get("brand") if s else "") or g.u.org.nom, svg=o.etiquette(x.id), jourj=fr(date.today().isoformat()))
+        cache = fiche.RESERVES if g.u.role == "conducteur" else ()
+        ar = argent((s.data if s else {}).get("cur", monnaie.DEFAUT))
+        plus = [(t, l) for _, t, ch in fiche.GROUPES if (l := [(c[1], fiche.texte(c, d.get(c[0]), ar, fr)) for c in ch if d.get(c[0]) not in (None, "") and c[0] not in cache])]
+        if d.get("infos"):
+            plus.append(("Autres informations", [(x["nom"], x["valeur"]) for x in d["infos"]]))
+        return render_template("identite.html", v=d, l=L, plus=plus, id=x.id, af=af, fr=fr, marque=(s.data.get("brand") if s else "") or g.u.org.nom, svg=o.etiquette(x.id), jourj=fr(date.today().isoformat()))

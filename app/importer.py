@@ -7,14 +7,19 @@ import unicodedata
 import zipfile
 from datetime import date, datetime, timedelta
 from flask import Response, g, jsonify, request
+from . import fiche
 from .journal import ecarts
 from .models import Doc
 from .schemas import SCHEMAS, Invalide, nettoyer
 
 MAX_LIGNES, MAX_COL = 1000, 60
 # (champ, libellé, motif) : le premier motif qui correspond l'emporte
+ROUES = {"pn1": "Avant gauche", "pn2": "Avant droit", "pn3": "Arrière gauche", "pn4": "Arrière droit", "pn5": "Roue de secours"}
 CHAMPS = [
     ("", "", r"avant vidange"),
+    ("pn1", "N° pneu avant gauche", r"pneu.*(avant gauche|av g|avg)"), ("pn2", "N° pneu avant droit", r"pneu.*(avant droit|av d|avd)"), ("pn3", "N° pneu arrière gauche", r"pneu.*(arriere gauche|ar g|arg)"), ("pn4", "N° pneu arrière droit", r"pneu.*(arriere droit|ar d|ard)"), ("pn5", "N° pneu de secours", r"pneu.*secours"),
+    ("pnMarque", "Marque des pneus", r"marque.*pneu"), ("pnDim", "Dimension des pneus", r"(dimension|taille).*pneus?$|^pneus?$"),
+    *[(k, c[1] + (" des pneus" if k in ("pneuAv", "pneuAr") else ""), c[4]) for k, c in fiche.CHAMPS.items() if c[4]],
     ("buyPrice", "Prix d'achat", r"(prix|cout|montant|valeur).*(achat|acqui)"),
     ("vidInt", "Vidange tous les (km)", r"vidange.*(chaque|tous les|intervalle|periodicite)|(chaque|intervalle|periodicite).*vidange"),
     ("lastKm", "Dernière vidange (km)", r"vidange.*(km|kilom|compteur)|(km|kilom|compteur).*vidange"),
@@ -47,10 +52,11 @@ CHAMPS = [
     ("year", "Année", r"annee|millesime"),
     ("note", "Notes", r"note|observation|remarque|commentaire"),
     ("name", "Nom du véhicule", r"\bnom\b|vehicule|designation|libelle"),
+    *[(k, c[1], "") for k, c in fiche.CHAMPS.items() if not c[4]],
 ]
 LIBELLES = {c: l for c, l, _ in CHAMPS if c}
-DATES = {"affDate", "serviceDate", "buyDate", "ct", "ins", "last", "kmDate"}
-NOMBRES = {"buyPrice", "vidInt", "lastKm", "km", "tank", "year", "patenteAn", "stationAn"}
+DATES = {"affDate", "serviceDate", "buyDate", "ct", "ins", "last", "kmDate"} | {k for k, c in fiche.CHAMPS.items() if c[2] == "date"}
+NOMBRES = {"buyPrice", "vidInt", "lastKm", "km", "tank", "year", "patenteAn", "stationAn"} | {k for k, c in fiche.CHAMPS.items() if c[2] in ("nombre", "argent")}
 TEINTES = {"blanc": "#f2f4f4", "noir": "#20262a", "gris": "#7d8a8f", "argent": "#c3cbce", "bleu": "#1f4e8c", "rouge": "#b3262e", "vert": "#2f6b45",
            "jaune": "#e2b21c", "orange": "#d96a1d", "marron": "#6b4630", "beige": "#d9c9a8"}
 TYPES = [("Moto", r"moto|scooter|2 roues"), ("Camion", r"camion(?!nette)|poids lourd|\bpl\b|benne|tracteur"), ("Utilitaire", r"utilitaire|fourgon|camionnette|pick|van\b|minibus"),
@@ -71,7 +77,9 @@ def deviner(entete):
     """Associe chaque colonne à un champ, sans utiliser deux fois le même."""
     out, pris = [], set()
     for h in entete:
-        c = next((c for c, _, m in CHAMPS if re.search(m, simple(h))), "") if simple(h) else ""
+        c = next((c for c, l, _ in CHAMPS if c and simple(l) == simple(h)), None) if simple(h) else ""
+        if c is None:
+            c = next((c for c, _, m in CHAMPS if m and re.search(m, simple(h))), "")
         out.append("" if c in pris else c)
         pris.add(out[-1])
     return out
@@ -153,10 +161,14 @@ def en_nombre(x):
     return int(n) if n == int(n) else n
 
 
-def convertir(l, corr):
+def convertir(l, corr, entete=()):
     """Une ligne du fichier devient {champ: valeur}, avec ses erreurs et remarques."""
     d, err, rem = {}, [], []
-    for c, x in zip(corr, l):
+    for i, (c, x) in enumerate(zip(corr, l)):
+        if c == "+":
+            if x and i < len(entete) and entete[i].strip():
+                d.setdefault("infos", []).append({"nom": entete[i].strip()[:80], "valeur": x[:300]})
+            continue
         if not c or not x or simple(x) in ("", "neant", "n a", "na", "nc"):
             continue
         try:
@@ -170,6 +182,12 @@ def convertir(l, corr):
                     d[c] = h
                 else:
                     rem.append(f"couleur « {x} » non reconnue")
+            elif c in fiche.CHAMPS and isinstance(fiche.CHAMPS[c][2], list):
+                v = next((v for v in fiche.CHAMPS[c][2] if simple(v) == simple(x)), None) or next((v for v in fiche.CHAMPS[c][2] if simple(v).startswith(simple(x)[:5])), None)
+                if v:
+                    d[c] = v
+                else:
+                    rem.append(f"{LIBELLES[c].lower()} « {x[:40]} » non reconnu")
             elif c in ("type", "fuel"):
                 v = next((v for v, m in (TYPES if c == "type" else ENERGIES) if re.search(m, simple(x))), None)
                 d[c] = v or "Autre"
@@ -204,7 +222,8 @@ def brancher(o):
             raise Refus(str(x))
         if not l:
             raise Refus("Le fichier ne contient aucun véhicule sous la ligne de titres.")
-        return jsonify(entete=e, lignes=l, tronque=t, corr=deviner(e), champs=[[c, LIBELLES[c]] for c in LIBELLES])
+        return jsonify(entete=e, lignes=l, tronque=t, corr=[c or ("+" if len(simple(h)) > 2 and not re.search(r"avant vidange|ordre|^(num|numero|ligne)$", simple(h)) and any(x[i] for x in l) else "") for i, (h, c) in enumerate(zip(e, deviner(e)))],
+                       champs=[["+", "Garder comme information libre"]] + [[c, LIBELLES[c]] for c in LIBELLES])
 
     @app.post("/api/import/valider")
     @o.acces("admin", "equipe")
@@ -213,9 +232,10 @@ def brancher(o):
         c = request.get_json(silent=True) or {}
         lignes, corr, reel, maj = c.get("lignes"), c.get("corr"), c.get("essai") is False, bool(c.get("maj"))
         if (not isinstance(lignes, list) or not isinstance(corr, list) or not 0 < len(lignes) <= MAX_LIGNES or len(corr) > MAX_COL
-                or any(x and x not in LIBELLES for x in corr) or any(not isinstance(l, list) or any(not isinstance(x, str) for x in l) for l in lignes)):
+                or any(x and x != "+" and x not in LIBELLES for x in corr) or any(not isinstance(l, list) or any(not isinstance(x, str) for x in l) for l in lignes)):
             raise Refus("Données d'import invalides.")
-        if len([x for x in corr if x]) != len({x for x in corr if x}):
+        entete = [str(x)[:200] for x in c.get("entete") or []] if isinstance(c.get("entete") or [], list) else []
+        if len([x for x in corr if x and x != "+"]) != len({x for x in corr if x and x != "+"}):
             raise Refus("Le même champ est choisi pour deux colonnes.")
         if not {"plate", "vin", "name"} & set(corr):
             raise Refus("Il faut au moins le N° minéralogique, le N° de châssis ou le nom du véhicule.")
@@ -235,7 +255,7 @@ def brancher(o):
             return x.id
 
         for i, l in enumerate(lignes):
-            d, err, rem = convertir(l, corr)
+            d, err, rem = convertir(l, corr, entete)
             cles = [k for k in (("p", cle(d.get("plate"))), ("v", cle(d.get("vin")))) if k[1]]
             trouves = {par[k].id: par[k] for k in cles if k in par}
             nom = d.get("name") or " ".join(x for x in (d.get("marque"), d.get("model")) if x) or d.get("plate") or d.get("vin") or ""
@@ -260,8 +280,21 @@ def brancher(o):
                 if not vieux and "fuel" not in d:
                     rem.append("énergie non indiquée : Essence par défaut")
                 for k in SCHEMAS["vehicles"]:
-                    if k in d and k not in ("client", "km", "kmDate", "tasks"):
+                    if k in d and k not in ("client", "km", "kmDate", "tasks", "pneus", "infos"):
                         a[k] = d[k]
+                if "infos" in d:
+                    noms = {x["nom"].lower() for x in d["infos"]}
+                    a["infos"] = ([x for x in a.get("infos") or [] if x["nom"].lower() not in noms] + d["infos"])[:60]
+                if any(k in d for k in ("pnMarque", "pnDim", *ROUES)):
+                    P = [dict(p) for p in a.get("pneus") or []]
+                    for k, pos in ROUES.items():
+                        p = next((p for p in P if p["pos"] == pos), None)
+                        if k not in d and (p or k == "pn5" or any(x in d for x in ROUES)):
+                            continue
+                        if not p:
+                            P.append(p := {"id": uid(), "pos": pos})
+                        p.update({x: y for x, y in (("numero", d.get(k)), ("marque", d.get("pnMarque")), ("dim", d.get("pnDim") or p.get("dim") or a.get("pneuAv" if "Avant" in pos else "pneuAr")), ("type", a.get("pneuType"))) if y})
+                    a["pneus"] = P
                 if "pieces" in d:
                     p = "Pièces changées : " + d["pieces"]
                     if p not in (a.get("note") or ""):
@@ -329,7 +362,7 @@ def brancher(o):
         f = w.active
         f.title = "Véhicules"
         ordre = ["name", "marque", "model", "type", "vin", "plate", "color", "fuel", "buyDate", "serviceDate", "affDate", "affLieu", "driver", "ct", "carteGrise", "patente", "patenteAn",
-                 "station", "stationAn", "ins", "km", "lastKm", "last", "vidInt", "panne", "pieces", "client", "note"]
+                 "station", "stationAn", "ins", "km", "lastKm", "last", "vidInt", "panne", "pieces", "client", "note", "pnMarque", "pnDim", *ROUES, *fiche.CHAMPS]
         for i, c in enumerate(ordre, 1):
             x = f.cell(1, i, LIBELLES[c])
             x.font, x.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="0C3B46")
@@ -340,7 +373,8 @@ def brancher(o):
         f.freeze_panes = "A2"
         a = w.create_sheet("Aide")
         for t in ("Une ligne par véhicule dans la feuille Véhicules.", "Seul le N° minéralogique, le N° de châssis ou le nom est obligatoire.", "Dates au format jour/mois/année.",
-                  "Type : Voiture, Utilitaire, Camion, Moto ou Autre.", "Énergie : Essence, Diesel, Hybride, Électrique, GPL ou Autre.", "Couleur : " + ", ".join(k.capitalize() for k in TEINTES) + "."):
+                  "Type : Voiture, Utilitaire, Camion, Moto ou Autre.", "Énergie : Essence, Diesel, Hybride, Électrique, GPL ou Autre.", "Couleur : " + ", ".join(k.capitalize() for k in TEINTES) + ".", "Une colonne que vous ajoutez est gardée sur la fiche, dans Autres informations.",
+                  *[f"{LIBELLES[k]} : {', '.join(c[2])}." for k, c in fiche.CHAMPS.items() if isinstance(c[2], list)]):
             a.append([t])
         a.column_dimensions["A"].width = 80
         b = io.BytesIO()

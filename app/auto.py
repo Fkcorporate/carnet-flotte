@@ -147,7 +147,7 @@ def _rapports(s, org, conf, marque, chefs, auj):
             continue
         ids = {v["id"] for v in vs}
         r = rapport.calculer({c: [x for x in d[c] if x["v"] in ids] for c in ("entries", "remises", "sejours", "issues", "affectations")} | {"vehicles": vs}, debut, fin, auj)
-        cur = conf.get("cur", "EUR")
+        cur = conf.get("cur", "XOF")
         arg = rapport.argent(cur)
         retard = [f"{f['v']['name']}, {x['nom']}" for f in r["fiches"] for x in f["echeances"] if x["retard"]]
         items = [({"id": "rapport", "name": mois.capitalize()}, debut.isoformat()[:7], f"{len(vs)} véhicule(s), {arg(r['total'])} de dépenses, {r['km']:.0f} km relevés")]
@@ -169,7 +169,7 @@ def _audit(s, org, conf, marque, chefs, base, auj):
         if not x:
             return 0
         s.commit()
-    r, arg = x.data["resultat"], rapport.argent(conf.get("cur", "EUR"))
+    r, arg = x.data["resultat"], rapport.argent(conf.get("cur", "XOF"))
     p = f"{len(r['constats'])} constat(s), perte estimée {arg(r['totaux']['perte'])}, à justifier {arg(r['totaux']['justifier'])}"
     return sum(_mail(s, org, f"a{u['id']}", u["email"], [({"id": "audit", "name": x.data["titre"]}, ident, p)], "Votre audit trimestriel est prêt", f"Bonjour {u['nom']},\n\nL'audit du trimestre vient d'être établi.",
                      f"Lire le rapport : {base}/audit/{x.id}\n\nLes montants sont des estimations à vérifier.", marque) for u in chefs)

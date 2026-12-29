@@ -30,7 +30,7 @@ def actif():
 
 
 def indicatif(conf):
-    return conf.get("indicatif") or ("225" if conf.get("cur") == "XOF" else "33")
+    return conf.get("indicatif") or {"EUR": "33", "XAF": "237", "GNF": "224", "CDF": "243", "MAD": "212", "TND": "216"}.get(conf.get("cur"), "225")
 
 
 def numero(tel, ind):

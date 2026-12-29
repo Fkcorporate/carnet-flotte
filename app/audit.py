@@ -15,6 +15,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from statistics import median
 from flask import Response, abort, g, jsonify, render_template, request
 from sqlalchemy import select
+from .monnaie import argent
 from .journal import noter, verifier
 from .models import Doc, Journal
 from .regles import echeance, jour, rythme
@@ -209,7 +210,7 @@ def etablir(s, org, auteur, par, debut, fin, client="", cl=None, titre="", cout_
     res["journal"] = {"lignes": lignes, "intact": casse is None}
     prec = next(iter(sorted((x for x in docs("audits") if x.data["client"] == client), key=lambda x: x.data["cree"], reverse=True)), None)
     x = {"titre": titre or "Audit du parc automobile", "debut": debut.isoformat(), "fin": fin.isoformat(), "client": client, "perimetre": cl.data["name"] if cl else "Tout le parc",
-         "cree": datetime.now().isoformat(timespec="seconds"), "auteur": auteur, "entreprise": conf.get("brand") or org.nom, "cur": conf.get("cur", "EUR"), "demo": conf.get("demo") == "oui", "resultat": res,
+         "cree": datetime.now().isoformat(timespec="seconds"), "auteur": auteur, "entreprise": conf.get("brand") or org.nom, "cur": conf.get("cur", "XOF"), "demo": conf.get("demo") == "oui", "resultat": res,
          "precedent": {k: prec.data[k] for k in ("debut", "fin")} | {"totaux": prec.data["resultat"]["totaux"]} if prec else None}
     x["sceau"] = sceau(x)
     x["plan"] = {}
@@ -288,13 +289,7 @@ def brancher(o):
     def audit_rapport(id):
         x = lire(id).data
         corps = {k: w for k, w in x.items() if k not in ("sceau", "plan")}
-
-        def argent(n):
-            if n is None:
-                return "–"
-            t = f"{n:,.0f}" if x["cur"] == "XOF" else f"{n:,.2f}"
-            return t.replace(",", "\u202f").replace(".", ",") + ("\u00a0FCFA" if x["cur"] == "XOF" else "\u00a0€")
-        return render_template("audit.html", a=x, r=x["resultat"], intact=sceau(corps) == x["sceau"], argent=argent, fr=fr, id=id,
+        return render_template("audit.html", a=x, r=x["resultat"], intact=sceau(corps) == x["sceau"], argent=argent(x["cur"]), fr=fr, id=id,
                                maxi=max([c["montant"] or 0 for c in x["resultat"]["constats"] if c["genre"] in ("perte", "justifier")] + [1]))
 
     @app.get("/audit/<id>.csv")

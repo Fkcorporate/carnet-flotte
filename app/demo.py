@@ -10,11 +10,20 @@ PARC = [("Hilux 01", "Toyota", "Hilux", "Utilitaire", "Diesel", 80, 14500000), (
 QUI = ["Awa K.", "Moussa T.", "Yao B.", "Mariam S.", "Serge D."]
 
 
+def technique(k, ty, auj, km):
+    """Fiche technique fictive, avec un pneu usé et un pneu ancien pour montrer les alertes."""
+    dim = {"Camion": "7.50 R16", "Moto": "2.75-17", "Voiture": "205/65 R16"}.get(ty, "265/65 R17")
+    roues = ["Avant", "Arrière"] if ty == "Moto" else ["Avant gauche", "Avant droit", *(["Arrière gauche extérieur", "Arrière gauche intérieur", "Arrière droit intérieur", "Arrière droit extérieur"] if ty == "Camion" else ["Arrière gauche", "Arrière droit"]), "Roue de secours"]
+    P = [{"id": f"p{i}", "pos": pos, "type": "Renforcé, charge lourde (C)" if ty == "Camion" else "Tout-terrain (AT)" if ty == "Utilitaire" else "Route", "marque": ["Michelin", "Bridgestone", "Continental"][k % 3], "dim": dim, "numero": f"FICTIF-{k + 1:02d}{i + 1}",
+          "dot": f"{8 + i:02d}{(auj.year - (8 if (k, i) == (0, 4) else 2)) % 100:02d}", "pose": (auj - timedelta(days=150)).isoformat(), "kmPose": max(0, km - 11000), "prof": 1.4 if (k, i) == (0, 1) else 6} for i, pos in enumerate(roues)]
+    return {"pneus": P, "pneuAv": dim, "pneuAr": dim, "pneuType": P[0]["type"], "pressAv": 2.3, "pressAr": 2.6, "moteur": f"FICTIF-M{k:04d}", "boite": "Manuelle", "cv": 9 + k % 4, "places": 2 if ty == "Moto" else 5, "assureur": "Assurance Exemple", "police": f"FICTIF-{k:04d}", "cles": 2, "huile": "15W40" if ty == "Camion" else "5W30"}
+
+
 def remplir(s, org_id, par, cur="XOF"):
     r, auj, n = random.Random(7), date.today(), [0]
     J = lambda k: (auj - timedelta(days=k)).isoformat()
-    prix = 1 if cur == "XOF" else 1 / 655.957
-    F = lambda x: round(x * prix) if cur == "XOF" else round(x * prix, 2)
+    prix = {"XOF": 1, "XAF": 1, "EUR": 1 / 655.957, "USD": 1 / 600, "GNF": 14.5, "CDF": 4.3, "MAD": 1 / 61, "TND": 1 / 195, "DZD": 1 / 4.5}[cur]  # ordres de grandeur, pour des données fictives
+    F = lambda x: round(x * prix, 2 if prix < .1 else None)
 
     def add(coll, d, plus=None):
         n[0] += 1
@@ -31,7 +40,7 @@ def remplir(s, org_id, par, cur="XOF"):
         T = [{"id": "as", "kind": "doc", "name": "Assurance", "due": J(23) if k == 3 else J(-40 - 11 * k), "months": 12}, {"id": "vt", "kind": "doc", "name": "Visite technique", "due": J(9) if k in (1, 8) else J(-60 - 7 * k), "months": 12},
              {"id": "vi", "kind": "rev", "name": "Vidange et filtre à huile", "km": 5000, "months": 12, "lastKm": km - (6900 if k in (0, 5) else 1500 + 200 * k), "lastDate": J(70)}]
         v = add("vehicles", {"name": nom, "marque": ma, "model": mo, "type": ty, "fuel": en, "tank": res, "value": F(val), "plate": f"{1200 + k * 37} XX 01", "vin": f"FICTIF{k:011d}", "parking": ["Parking du siège", "Parking annexe"][k % 2], "color": ["#f2f4f4", "#c3cbce", "#20262a", "#b3262e"][k % 4], "km": km, "kmDate": J(7),
-                             "tasks": T, "patente": f"P-{k:03d}", "patenteAn": auj.year, "driver": QUI[k % 5]})
+                             "tasks": T, "patente": f"P-{k:03d}", "patenteAn": auj.year, "driver": QUI[k % 5], **technique(k, ty, auj, km)})
         ids.append((v, km))
         releve = lambda jj, plein=plein: next(x for j, x in reversed(plein) if j >= jj)
         releves.append(releve)

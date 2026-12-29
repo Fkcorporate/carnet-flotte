@@ -21,4 +21,14 @@ for(const a of document.querySelectorAll('[data-formule]'))a.addEventListener('c
 {const n=document.getElementById('in'),l=['no','em'].map(i=>document.getElementById(i));if(n){const f=()=>l.forEach(i=>{i.disabled=!!n.value;i.required=!n.value});n.onchange=f;f()}}
 if(location.hash.startsWith('#d')){const d=document.getElementById(location.hash.slice(1));if(d?.tagName==='DETAILS')d.open=true}
 {const a=document.querySelector('.cons nav [aria-current]');if(a)a.parentElement.scrollLeft=a.offsetLeft-a.parentElement.offsetLeft-60}
+// facture : lignes, client et total
+{const f=document.getElementById('fed');if(f){const L=document.getElementById('lgs'),T=document.getElementById('totv'),n=x=>+String(x||'').replace(/[\s\u202f\u00a0]/g,'').replace(',','.')||0,m=x=>x.toLocaleString('fr-FR',{maximumFractionDigits:3})+' '+f.dataset.sym,v=(r,k)=>r.querySelector(`[name=${k}]`);
+ const calc=()=>{const t=[...L.children].reduce((a,r)=>a+(v(r,'objet').value.trim()?n(v(r,'qte').value||1)*n(v(r,'pu').value):0),0),x=n(f.dataset.tva)/100,ht=f.dataset.ttc?t/(1+x):t,c=f.dataset.ttc?t:t*(1+x),q=z=>/CFA|GNF|FC/.test(f.dataset.sym)?Math.round(z):Math.round(z*100)/100;T.textContent='Total '+m(q(c));if(x){const s=document.createElement('small');s.textContent=`dont TVA ${m(q(c)-q(ht))}`;T.append(s)}};
+ const neuf=(o='',p='')=>{let r=[...L.children].find(r=>!v(r,'objet').value.trim()&&!v(r,'pu').value);if(!r||!o){r=L.children[0].cloneNode(true);L.append(r)}v(r,'objet').value=o;v(r,'qte').value='1';v(r,'pu').value=p;if(!o)v(r,'objet').focus();calc()};
+ document.getElementById('pl').onclick=()=>neuf();L.onclick=e=>{if(!e.target.matches('[data-ote]'))return;const r=e.target.parentElement;if(L.children.length>1)r.remove();else for(const i of r.querySelectorAll('input'))i.value='';calc()};f.addEventListener('input',calc);
+ const pf=document.getElementById('pf');if(pf)pf.onchange=()=>{const d=pf.selectedOptions[0].dataset;if(d.o){neuf(d.o,d.p);const ms=document.getElementById('ms');if(document.getElementById('fc').value)ms.value=d.m}pf.value=''};
+ const fc=document.getElementById('fc'),ms=document.getElementById('ms').closest('label'),lib=()=>ms.hidden=!fc.value;fc.onchange=()=>{const d=fc.selectedOptions[0].dataset.id;if(d)for(const[k,x]of Object.entries(JSON.parse(d))){const i=document.getElementById('c-'+k);if(i)i.value=x}lib()};lib();
+ f.addEventListener('submit',e=>{const t=e.submitter?.dataset.dire;if(t&&!confirm(t))e.preventDefault()});calc()}}
+{const a=document.getElementById('as');if(a){const t=document.getElementById('tva'),p=document.getElementById('pays'),f=()=>{for(const l of a.form.querySelectorAll('[data-si]'))l.hidden=l.dataset.si!==a.value};a.onchange=()=>{if(a.value&&!t.value)t.value=p.selectedOptions[0].dataset.tva;f()};p.onchange=()=>{if(a.value&&p.selectedOptions[0].dataset.tva)t.value=p.selectedOptions[0].dataset.tva};f()}}
+if(location.hash==='#reglages'){const d=document.getElementById('reglages');if(d)d.open=true}
 }

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
-from . import abonnement, audit, courriels, gps, ia, importer, offre, parc, patron, push, rappels, rapport, securite, site, superadmin, whatsapp
+from . import abonnement, audit, courriels, facturation, fiche, gps, ia, importer, monnaie, offre, parc, patron, push, rappels, rapport, securite, site, superadmin, whatsapp
 from .journal import NOMS, ecarts, noter, titre
 from .models import Abonnement, Agent, Base, Boitier, Code, Doc, EtatGps, Evenement, Essai, Formule, Lien, Org, Position, Super, User, Vu, maintenant, moteur
 from .schemas import ID, IMMUABLE, LIEES, SCHEMAS, STAFF_ECRIT, STAFF_LIT, Invalide, nettoyer
@@ -59,13 +59,18 @@ def create_app(url=None, rappels_auto=None):
     db = app.moteur = moteur(url or os.getenv("DATABASE_URL", "sqlite:///flotte.db"))
     Base.metadata.create_all(db)
     push.preparer(app.config["SECRET_KEY"])
+    with Session(db) as s:  # l'inscription mettait l'euro d'office : on passe au franc CFA là où personne n'a jamais enregistré les réglages
+        for d in s.scalars(select(Doc).where(Doc.coll == "settings", Doc.id == "main", Doc.version == 1)):
+            if d.data.get("cur") == "EUR" and "demo" not in d.data:
+                d.data = {**d.data, "cur": "XOF", "demo": ""}
+        s.commit()
     with Session(db) as s:  # le premier administrateur créé est celui qui exploite la plateforme
         if not s.scalar(select(Super.user_id).limit(1)):
             if premier := s.scalar(select(User.id).where(User.role == "admin", User.actif).order_by(User.id).limit(1)):
                 s.add(Super(user_id=premier))
                 s.commit()
     if prod if rappels_auto is None else rappels_auto:
-        rappels.demarrer(db)
+        rappels.demarrer(db, app.config["SECRET_KEY"])
 
     # ---------- session et sécurité
     @app.before_request
@@ -120,6 +125,7 @@ def create_app(url=None, rappels_auto=None):
             session["csrf"] = secrets.token_urlsafe(24)
         return session["csrf"]
     app.jinja_env.globals["csrf"] = csrf
+    app.jinja_env.globals["DEVISES"] = monnaie.DEVISES
     app.jinja_env.globals["inscriptible"] = lambda: not prod or os.getenv("INSCRIPTION") == "ouverte" or bool(os.getenv("CODE_INSCRIPTION")) or bool(o.essai_libre())
     app.jinja_env.globals["sur_code"] = lambda: bool(os.getenv("CODE_INSCRIPTION")) and os.getenv("INSCRIPTION") != "ouverte" and not o.essai_libre()
 
@@ -263,7 +269,7 @@ def create_app(url=None, rappels_auto=None):
                 u = User(org=org, email=e, nom=nom, role="admin", mdp=mdp_ok(f.get("mdp", ""), soc, nom, e.split("@")[0]))
                 g.s.add_all([org, u])
                 g.s.flush()
-                g.s.add(Doc(org_id=org.id, coll="settings", id="main", data={"brand": soc, "cur": o.site()["devise"] if o.site()["essai_formule"] else "EUR", "days": 30, "mailClients": ""}))
+                g.s.add(Doc(org_id=org.id, coll="settings", id="main", data={"brand": soc, "cur": o.site()["devise"], "days": 30, "mailClients": "", "demo": ""}))
                 premier = not g.s.scalar(select(Super.user_id).limit(1))
                 if premier:
                     g.s.add(Super(user_id=u.id))
@@ -370,8 +376,8 @@ def create_app(url=None, rappels_auto=None):
                     x.pop(k, None)
         if g.u.role == "conducteur":
             if d.coll == "vehicles":
-                x.pop("value", None)
-                x.pop("buyPrice", None)
+                for k in ("value", "buyPrice", *fiche.RESERVES):
+                    x.pop(k, None)
                 x["tasks"] = [{k: w for k, w in t.items() if k != "price"} for t in x.get("tasks") or []]
             if d.coll == "entries" and d.par != g.u.id:
                 x.pop("cost", None)
@@ -402,9 +408,11 @@ def create_app(url=None, rappels_auto=None):
         if g.u.role == "admin":
             moi["comptes"] = len(g.s.scalars(select(User.id).where(User.org_id == g.u.org_id, User.role != "console")).all())
             moi["abo"] = None if g.sup else abonnement.pour_client(g.s, g.u.org_id)
+            if moi["abo"]:
+                moi["abo"]["factures"] = facturation.pour_client(g.s, g.u.org_id)
         moi["console"] = bool(superadmin.droits(g.s, g.u))
         codes = {c.code: c.v for c in g.s.scalars(select(Code).where(Code.org_id == g.u.org_id, Code.genre == "acces")) if c.v in vs}
-        return jsonify(moi=moi, push=push.publique(), codes=codes, ia=ia.actif() and a_module("ia"), mail=courriels.actif(), wa=whatsapp.actif() and a_module("whatsapp"), modules=[m for m in offre.MODULES if a_module(m)], docs=out,
+        return jsonify(moi=moi, fiche=fiche.publique, pneus=fiche.PNEUS, devises=monnaie.DEVISES, push=push.publique(), codes=codes, ia=ia.actif() and a_module("ia"), mail=courriels.actif(), wa=whatsapp.actif() and a_module("whatsapp"), modules=[m for m in offre.MODULES if a_module(m)], docs=out,
                        gps=gps.publics(g.s, g.u.org_id, vs) if g.u.role != "conducteur" and a_module("gps") else {})
 
     @app.post("/api/vu")
@@ -589,6 +597,7 @@ def create_app(url=None, rappels_auto=None):
     whatsapp.brancher(o)
     site.brancher(o)
     superadmin.brancher(o)
+    facturation.brancher(o)
     audit.brancher(o)
     rapport.brancher(o)
 
@@ -600,7 +609,7 @@ def create_app(url=None, rappels_auto=None):
         return r
 
     # ---------- accès
-    def fiche(x):
+    def fiche_acces(x):
         return {"id": x.id, "nom": x.nom, "email": x.email, "role": x.role, "client": x.client_id or "", "actif": x.actif, "attente": not x.mdp, "double": bool(securite.actif(g.s, x)), "moi": x.id == g.u.id}
 
     def role_ok(c):
@@ -625,7 +634,7 @@ def create_app(url=None, rappels_auto=None):
     @app.get("/api/acces")
     @acces("admin")
     def acces_liste():
-        return jsonify([fiche(x) for x in g.s.scalars(select(User).where(User.org_id == g.u.org_id, User.role != "console").order_by(User.nom))])
+        return jsonify([fiche_acces(x) for x in g.s.scalars(select(User).where(User.org_id == g.u.org_id, User.role != "console").order_by(User.nom))])
 
     @app.post("/api/acces")
     @acces("admin")
@@ -667,15 +676,15 @@ def create_app(url=None, rappels_auto=None):
             raise Refus("Vous ne pouvez pas modifier votre propre accès.")
         if (g.s.get(Super, x.id) or g.s.get(Agent, x.id)) and not g.sup:
             raise Refus("Ce compte est géré par le super admin.", 403)
-        a = fiche(x)
+        a = fiche_acces(x)
         x.role, x.client_id = role_ok(c)
         x.nom, x.actif = str(c.get("nom") or x.nom).strip()[:120] or x.nom, bool(c.get("actif"))
         if not x.actif:
             x.session_v += 1
             g.s.execute(delete(Lien).where(Lien.user_id == x.id))
-        tracer("Modification", "acces", x.id, {"name": x.nom}, ecarts(a, fiche(x)))
+        tracer("Modification", "acces", x.id, {"name": x.nom}, ecarts(a, fiche_acces(x)))
         g.s.commit()
-        return jsonify(fiche(x))
+        return jsonify(fiche_acces(x))
 
     # ---------- IA
     def quota_ia():

@@ -188,14 +188,15 @@ def nettoyage(moteur):
         s.commit()
 
 
-def demarrer(moteur):
+def demarrer(moteur, cle=""):
     """Repère les arrêts toutes les 5 minutes. Le reste toutes les heures, entre 8 h et 20 h. Les envois déjà faits ne sont pas répétés."""
-    from . import abonnement, auto, gps
+    from . import abonnement, auto, facturation, gps
+    factures = lambda m: facturation.quotidien(m, cle)
 
     def boucle():
         n = 0
         while True:
-            for f in (gps.arrets, *((nettoyage, lancer, auto.quotidien, abonnement.rappeler) if n % 12 == 0 else ())):
+            for f in (gps.arrets, *((nettoyage, lancer, auto.quotidien, abonnement.rappeler, factures) if n % 12 == 0 else ())):
                 try:
                     if f in (gps.arrets, nettoyage) or 8 <= datetime.now().hour < 20:
                         f(moteur)

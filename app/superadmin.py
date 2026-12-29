@@ -7,13 +7,14 @@ import threading
 import time
 from datetime import date, timedelta
 from functools import wraps
+from types import SimpleNamespace
 from flask import abort, g, redirect, render_template, request, session, url_for
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from . import abonnement, courriels, demo, offre, push, securite, site
+from . import abonnement, courriels, demo, monnaie, offre, push, securite, site
 from .journal import noter
-from .models import (Abonnement, ActionConsole, Agent, Boitier, Code, Contrat, Demande, Doc, Double, Envoi, EtatGps, Evenement, Fichier, Formule, Journal, Lien, Media, Offre, Org,
+from .models import (Abonnement, ActionConsole, Agent, Boitier, Code, Contrat, Coordonnees, Demande, Doc, Double, Envoi, EtatGps, Evenement, Facture, Fichier, Formule, Journal, Lien, Media, Offre, Org,
                      Paiement, Position, Rappel, Reglage, Site, Super, User, Vu, maintenant)
 from .rapport import argent
 
@@ -27,7 +28,7 @@ PROFILS = {
     "editeur": ("Éditeur du site", "Textes, contacts et icône de la page publique", {"site"}),
 }
 TOUT = set().union(*(p[2] for p in PROFILS.values())) | {"equipe"}
-ONGLETS = (("", "Vue d'ensemble", None), ("clients", "Clients", "clients"), ("demandes", "Demandes", "demandes"), ("paiements", "Paiements", "paiements"), ("formules", "Formules", "formules"),
+ONGLETS = (("", "Vue d'ensemble", None), ("clients", "Clients", "clients"), ("demandes", "Demandes", "demandes"), ("factures", "Facturation", "paiements"), ("paiements", "Paiements", "paiements"), ("formules", "Formules", "formules"),
            ("site", "Page publique", "site"), ("equipe", "Équipe", "equipe"), ("journal", "Journal", "journal"))
 STATUTS = {"nouvelle": "Nouvelle", "contactee": "Contactée", "essai": "En essai", "gagnee": "Gagnée", "perdue": "Perdue"}
 MOYENS = ("Mobile Money", "Virement", "Espèces", "Carte", "Chèque", "Autre")
@@ -65,9 +66,13 @@ def brancher(o):
             return w
         return deco
 
+    def factures_on():
+        x = g.s.get(Site, "facturation")
+        return bool(x and x.data.get("on") == "oui")
+
     def page(modele, onglet, titre, **k):
         nouv = g.s.scalar(select(func.count()).select_from(Demande).where(Demande.statut == "nouvelle")) if "demandes" in g.droits else 0
-        return render_template(f"console/{modele}.html", onglet=onglet, titre=titre, nouv=nouv, onglets=[x for x in ONGLETS if x[2] is None or x[2] in g.droits], peut=lambda d: d in g.droits, fr=fr, modules=offre.MODULES,
+        return render_template(f"console/{modele}.html", onglet=onglet, titre=titre, nouv=nouv, onglets=[x for x in ONGLETS if (x[2] is None or x[2] in g.droits) and (x[0] != "factures" or g.sup or factures_on())], fact=factures_on(), peut=lambda d: d in g.droits, fr=fr, modules=offre.MODULES,
                                argent=argent(o.site()["devise"]), statuts=STATUTS, moyens=MOYENS, auj=date.today(), message=session.pop("message", None), lien=session.pop("lien", None), **k)
 
     def retour(ou, message=None, lien=None):
@@ -117,6 +122,7 @@ def brancher(o):
             raise Refus("Date invalide.")
 
     texte = lambda k, n=120: " ".join(request.form.get(k, "").split())[:n]
+    o.console = SimpleNamespace(reserve=reserve, page=page, retour=retour, tracer=tracer, nombre=nombre, jour=jour, texte=texte, moyens=MOYENS, noter=lambda org_id, r: noter(g.s, org_id, QUI, "Modification", "offre", resume=r))
 
     def fiches(ids=None):
         cond = lambda t: (t.org_id.in_(ids),) if ids else ()
@@ -201,7 +207,7 @@ def brancher(o):
         except IntegrityError:
             g.s.rollback()
             raise Refus("Cette adresse e-mail a déjà un compte.", 409)
-        cur = "XOF" if request.form.get("cur") == "XOF" else "EUR"
+        cur = monnaie.valide(request.form.get("cur"))
         g.s.add(Doc(org_id=x.id, coll="settings", id="main", data={"brand": nom, "cur": cur, "days": 30, "mailClients": "", "demo": "oui" if request.form.get("demo") else "", "simple": "oui" if request.form.get("simple") else ""}))
         if request.form.get("demo"):
             demo.remplir(g.s, x.id, u.id, cur)
@@ -283,7 +289,8 @@ def brancher(o):
         g.s.execute(delete(Super).where(Super.user_id.in_(membres)))
         for t in (Vu, Abonnement, Double, Agent, Contrat, Position, EtatGps, Evenement, Boitier, Code, Fichier, Rappel, Envoi, Journal, Doc, Offre, User):
             g.s.execute(delete(t).where(t.org_id == id))
-        for t in (Paiement, Demande):
+        g.s.execute(delete(Coordonnees).where(Coordonnees.org_id == id))
+        for t in (Paiement, Demande, Facture):
             for p in g.s.scalars(select(t).where(t.org_id == id)):
                 p.org_id = None
         g.s.flush()
@@ -515,7 +522,7 @@ def brancher(o):
             if libre and not (i and (x := g.s.get(Formule, i)) and not x.archivee):
                 raise Refus("Choisissez d'abord la formule donnée pendant l'essai. Sans elle, chaque inscrit aurait tout, sans limite de durée.")
             d["libre"] = "oui" if libre else ""
-            d.update(devise="EUR" if f.get("devise") == "EUR" else "XOF", essai=nombre("essai", True, 365) or 15, essai_formule=i if i and g.s.get(Formule, i) else None, raison=texte("raison"), adresse=texte("adresse", 240), immat=texte("immat"))
+            d.update(devise=monnaie.valide(f.get("devise")), essai=nombre("essai", True, 365) or 15, essai_formule=i if i and g.s.get(Formule, i) else None, raison=texte("raison"), adresse=texte("adresse", 240), immat=texte("immat"))
         elif partie == "legal":
             for k, titre in site.PAGES.values():
                 t = f.get(k, "").replace("\r\n", "\n").strip()[:20000]

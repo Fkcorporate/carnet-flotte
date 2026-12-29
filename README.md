@@ -122,6 +122,30 @@ Véhicules > Importer. Fichiers .xlsx ou .csv, 1 000 véhicules et 6 Mo au maxim
 - **Passeport** : page publique, activée véhicule par véhicule, sans prix ni noms de personnes. Elle affiche des informations déclarées, pas certifiées.
 - **Fichiers** : photos et PDF sont stockés dans la base, 500 Mo par entreprise (`STOCKAGE_MO`). Surveillez la taille du disque de la base dans Render.
 
+## Facturation de vos clients
+
+Console > Facturation. Un bouton l'active ou la désactive ; elle est désactivée au départ. Éteinte : pas d'onglet pour l'équipe, pas de facture automatique, pas de relance, et les liens envoyés aux clients ne s'ouvrent plus. Rien n'est effacé.
+
+- **Devis**, **facture**, **avoir**, numérotés sans trou par année (D-2026-0001, F-2026-0001, A-2026-0001). Une pièce émise ne se modifie plus : un avoir l'annule.
+- Réglages : pays, TVA ou non, prix HT ou TTC, délai, moyens de paiement, mentions, factures d'abonnement automatiques (non, en brouillon, ou envoyées), relances à 1, 7 et 15 jours.
+- Un paiement noté sur la facture la solde, en une ou plusieurs fois, et prolonge l'accès du client si elle porte un abonnement.
+- Le client reçoit un PDF et un lien. Il peut accepter un devis en ligne, et retrouve tout dans Mes factures.
+- **Côte d'Ivoire** : la facture doit être certifiée sur la plateforme FNE. L'outil ne le fait pas : notez le numéro obtenu sur la facture. L'envoi automatique y est bloqué pour cette raison.
+- **France** : l'outil n'est pas une plateforme agréée, obligatoire pour l'émission des petites entreprises à partir du 1er septembre 2027.
+- Le PDF demande `fpdf2` : `requirements.txt` doit être à jour sur le serveur.
+
+## Monnaie
+
+Réglages > Monnaie : franc CFA (Ouest ou Centre), franc guinéen, franc congolais, dirham, dinars, euro ou dollar. Le franc CFA est le choix de départ. Changer de monnaie change l'affichage, jamais les montants enregistrés.
+
+## Pneus et fiche complète
+
+- **Pneus montés**, sur la fiche du véhicule : un pneu par roue, avec numéro, code DOT, marque, dimension, type, date et compteur de pose, gomme restante. Moto, voiture et camion ont leur propre plan ; pour un camion, indiquez le nombre d'essieux dans Poids et dimensions. Un numéro déjà noté sur un autre véhicule est refusé. « Le remplacer » ajoute aussi la dépense au carnet. Chaque changement est au journal.
+- Alertes dans Conseils : 1,6 mm de gomme ou moins, bientôt usé sous 3 mm, à contrôler dès 6 ans, trop ancien à 10 ans. Ce sont des repères : la règle du pays et l'avis du garagiste priment.
+- **Fiche complète** : moteur, poids, pneus recommandés, huile et filtres, achat et financement, assurance, administratif, clés et badges. « Autres informations » reçoit tout le reste. La liste des champs est dans `app/fiche.py` : en ajouter un l'ajoute au formulaire, à la carte d'identité, à l'import et à l'export.
+- Les conducteurs ne voient ni l'achat, ni le financement, ni la prime d'assurance.
+- **Import Excel** : le modèle contient toutes ces colonnes. Une colonne inconnue est gardée dans Autres informations.
+
 ## Vue patron
 
 Suivi > Vue patron, réservée aux administrateurs. Sur téléphone : Plus > Gestion, ou le bandeau jaune de l'accueil.

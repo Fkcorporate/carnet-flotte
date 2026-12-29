@@ -321,3 +321,55 @@ class Media(Base):
     __tablename__ = "medias"
     cle: Mapped[str] = mapped_column(String(20), primary_key=True)
     donnees: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Facture(Base):
+    """Devis, facture ou avoir. Une fois émis, plus rien ne change sauf son suivi : le client et l'émetteur y sont recopiés."""
+    __tablename__ = "factures"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    genre: Mapped[str] = mapped_column(String(10))  # devis, facture, avoir
+    numero: Mapped[str | None] = mapped_column(String(30), unique=True)  # donné à l'émission, sans trou
+    statut: Mapped[str] = mapped_column(String(10), default="brouillon")  # brouillon, emis, accepte, refuse, annule
+    org_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    client: Mapped[dict] = mapped_column(JSON)
+    emetteur: Mapped[dict] = mapped_column(JSON, default=dict)
+    lignes: Mapped[list] = mapped_column(JSON)
+    devise: Mapped[str] = mapped_column(String(3))
+    ttc: Mapped[bool] = mapped_column(Boolean, default=True)
+    tva: Mapped[float | None] = mapped_column(Float)
+    mention: Mapped[str] = mapped_column(String(200), default="")
+    pied: Mapped[str] = mapped_column(String(2000), default="")
+    payer: Mapped[str] = mapped_column(String(600), default="")
+    note: Mapped[str] = mapped_column(String(1000), default="")
+    delai: Mapped[int] = mapped_column(Integer, default=15)
+    jour: Mapped[date | None] = mapped_column(Date, index=True)
+    echeance: Mapped[date | None] = mapped_column(Date)
+    mois: Mapped[int] = mapped_column(Integer, default=0)  # mois d'abonnement ouverts quand la facture est soldée
+    lie: Mapped[int | None] = mapped_column(Integer)
+    auto: Mapped[str | None] = mapped_column(String(60), unique=True)
+    externe: Mapped[str] = mapped_column(String(120), default="")
+    envoye: Mapped[datetime | None] = mapped_column(DateTime)
+    relance: Mapped[int] = mapped_column(Integer, default=0)
+    accepte_par: Mapped[str] = mapped_column(String(160), default="")
+    par: Mapped[str] = mapped_column(String(120), default="")
+    cree: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+
+
+class Reglement(Base):
+    """Relie un encaissement à la facture qu'il règle."""
+    __tablename__ = "reglements"
+    paiement_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    facture_id: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class Compteur(Base):
+    __tablename__ = "compteurs"
+    cle: Mapped[str] = mapped_column(String(20), primary_key=True)
+    n: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Coordonnees(Base):
+    """Identité de facturation d'une entreprise cliente."""
+    __tablename__ = "coordonnees"
+    org_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)

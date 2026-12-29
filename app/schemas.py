@@ -2,6 +2,8 @@
 import math
 import re
 from datetime import date
+from .fiche import CHAMPS as FICHE, PNEUS
+from .monnaie import DEVISES
 
 CATS = ["Entretien", "Réparation", "Carburant", "Recharge", "Pneus", "Assurance", "Administratif",
         "Péage / parking", "Lavage", "Amende", "Relevé km", "Autre"]
@@ -57,6 +59,10 @@ def choix(*v):
     return f
 
 
+def option(*v):
+    return lambda x: choix("", *v)(x or "")
+
+
 def ident(requis=False):
     def f(x):
         if not x and not requis:
@@ -91,6 +97,18 @@ def taches(x):
     return [nettoyer(TACHE, t) for t in x or []]
 
 
+def liste(schema, maxi):
+    def f(x):
+        if not isinstance(x or [], list) or len(x or []) > maxi:
+            raise Invalide(f"{maxi} lignes au maximum")
+        return [nettoyer(schema, t) for t in x or []]
+    return f
+
+
+PNEU = {"id": ident(True), "pos": txt(60, True), "type": option(*PNEUS), "marque": txt(60), "modele": txt(80), "dim": txt(40), "numero": txt(60), "dot": txt(20),
+        "pose": jour(), "kmPose": nb(1e7), "prof": nb(50)}
+INFO = {"nom": txt(80, True), "valeur": txt(300, True)}
+GENRES = {"texte": lambda: txt(120), "nombre": lambda: nb(1e7), "argent": nb, "date": jour}
 PAPIERS = ["Carte grise", "Patente", "Carte de stationnement", "Assurance", "Facture", "Constat", "Contrat", "Visite technique", "Autre"]
 VUES = ("avant", "arriere", "gauche", "droite", "detail")
 
@@ -135,7 +153,8 @@ SCHEMAS = {
                  "color": couleur, "value": nb(), "note": txt(2000), "tasks": taches,
                  "marque": txt(60), "serviceDate": jour(), "patente": txt(60), "patenteAn": annee, "station": txt(60), "stationAn": annee,
                  "parking": txt(120), "vin": txt(30), "carteGrise": txt(40), "buyDate": jour(), "buyPrice": nb(), "sellDate": jour(), "photo": ident(), "tank": nb(5000),
-                 "nuit": choix("", "oui"), "decision": choix("", "À remettre en service", "À louer", "À vendre", "En réserve"), "decisionLe": jour(), "rappelLe": jour()},
+                 "nuit": choix("", "oui"), "decision": choix("", "À remettre en service", "À louer", "À vendre", "En réserve"), "decisionLe": jour(), "rappelLe": jour(),
+                 "pneus": liste(PNEU, 40), "infos": liste(INFO, 60), **{k: option(*c[2]) if isinstance(c[2], list) else GENRES[c[2]]() for k, c in FICHE.items()}},
     "clients": {"wa": choix("", "oui"), "name": txt(120, True), "contact": txt(120), "phone": txt(40), "email": txt(200), "note": txt(2000)},
     "entries": {"v": ident(True), "date": jour(True), "cat": choix(*CATS), "label": txt(200), "cost": nb(), "km": nb(1e7),
                 "qty": nb(1e6), "garage": txt(120), "note": txt(2000), "pieces": txt(1000), "photo": ident(), "photoKm": ident(), "rp": txt(60), "rpos": txt(80), "rnb": nb(1000), "rref": txt(120)},
@@ -154,10 +173,10 @@ SCHEMAS = {
     "campagnes": {"name": txt(120, True), "client": ident(), "done": jour()},
     "scans": {"c": ident(True), "v": ident(True), "etat": choix("ok", "anomalie"), "lieu": txt(120), "note": txt(500)},
     "zones": {"name": txt(120, True), "v": ident(), "lat": coord(90), "lon": coord(180), "rayon": nb(1e6)},
-    "settings": {"gpsDe": heure, "gpsA": heure, "gpsWe": choix("", "oui"), "brand": txt(120), "cur": choix("EUR", "XOF"), "days": nb(365), "mailClients": choix("", "oui"),
+    "settings": {"gpsDe": heure, "gpsA": heure, "gpsWe": choix("", "oui"), "brand": txt(120), "cur": choix(*DEVISES), "days": nb(365), "mailClients": choix("", "oui"),
                  "demo": choix("", "oui"), "simple": choix("", "oui"), "autoRelance": choix("oui", "non"), "autoRapport": choix("", "oui"), "autoAudit": choix("", "oui"), "autoGarage": choix("oui", "non"), "relKm": nb(365), "dortJ": nb(365), "autoNuit": choix("gps", "tous", "non"), "alVt": nb(365), "alAss": nb(365), "alStat": nb(365), "alPat": nb(365), "alVid": nb(100000), "waClients": choix("", "oui"), "waAdmin": txt(40), "indicatif": choix("", *INDICATIFS)},
 }
-DEFAUT = {"autoNuit": "gps", "nuit": "", "decision": "", "autoRapport": "", "autoAudit": "", "autoRelance": "oui", "autoGarage": "oui", "auto": "", "demo": "", "simple": "", "mailClients": "", "waClients": "", "indicatif": "", "wa": "", "days": 30, "gpsDe": "07:00", "gpsA": "20:00", "gpsWe": ""}
+DEFAUT = {"cur": "XOF", "autoNuit": "gps", "nuit": "", "decision": "", "autoRapport": "", "autoAudit": "", "autoRelance": "oui", "autoGarage": "oui", "auto": "", "demo": "", "simple": "", "mailClients": "", "waClients": "", "indicatif": "", "wa": "", "days": 30, "gpsDe": "07:00", "gpsA": "20:00", "gpsWe": ""}
 STAFF_LIT = {"pieces", "mouvements", "campagnes", "scans", "zones"}
 STAFF_ECRIT = STAFF_LIT | {"clients", "equipements", "papiers", "affectations", "sejours", "lieux"}
 IMMUABLE = {"remises", "mouvements"}
