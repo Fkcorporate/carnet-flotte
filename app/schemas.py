@@ -109,7 +109,7 @@ PNEU = {"id": ident(True), "pos": txt(60, True), "type": option(*PNEUS), "marque
         "pose": jour(), "kmPose": nb(1e7), "prof": nb(50)}
 INFO = {"nom": txt(80, True), "valeur": txt(300, True)}
 GENRES = {"texte": lambda: txt(120), "nombre": lambda: nb(1e7), "argent": nb, "date": jour}
-PAPIERS = ["Carte grise", "Patente", "Carte de stationnement", "Assurance", "Facture", "Constat", "Contrat", "Visite technique", "Autre"]
+PAPIERS = ["Carte grise", "Patente", "Carte de stationnement", "Assurance", "Facture", "Constat", "Contrat", "Visite technique", "Vignette", "Carte de transport", "Dédouanement", "Garantie", "Bon de commande", "Autre"]
 VUES = ("avant", "arriere", "gauche", "droite", "detail")
 
 
@@ -158,6 +158,8 @@ SCHEMAS = {
     "clients": {"wa": choix("", "oui"), "name": txt(120, True), "contact": txt(120), "phone": txt(40), "email": txt(200), "note": txt(2000)},
     "entries": {"v": ident(True), "date": jour(True), "cat": choix(*CATS), "label": txt(200), "cost": nb(), "km": nb(1e7),
                 "qty": nb(1e6), "garage": txt(120), "note": txt(2000), "pieces": txt(1000), "photo": ident(), "photoKm": ident(), "rp": txt(60), "rpos": txt(80), "rnb": nb(1000), "rref": txt(120)},
+    "amendes": {"v": ident(True), "jour": jour(True), "heure": heure, "recue": jour(), "limite": jour(), "motif": txt(200, True), "lieu": txt(200), "numero": txt(80), "montant": nb(), "who": txt(120),
+                "charge": choix("Entreprise", "Conducteur"), "statut": choix("À payer", "Payée", "Contestée", "Annulée"), "payeLe": jour(), "payePar": choix("", "Entreprise", "Conducteur"), "reference": txt(120), "rembourse": nb(), "file": ident(), "note": txt(1000)},
     "bookings": {"v": ident(True), "who": txt(120, True), "from": jour(True), "to": jour(True), "why": txt(200)},
     "issues": {"v": ident(True), "what": txt(200, True), "sev": choix("À surveiller", "À réparer vite", "Immobilisé"),
                "date": jour(True), "who": txt(120), "note": txt(2000), "done": jour(), "pieces": txt(1000)},
@@ -165,7 +167,7 @@ SCHEMAS = {
     "sejours": {"v": ident(True), "garage": txt(120, True), "motif": txt(300), "debut": jour(True), "prevu": jour(), "fin": jour(), "note": txt(1000), "auto": choix("", "oui")},
     "lieux": {"name": txt(120, True), "genre": choix("Parking", "Garage", "Site", "Autre"), "lat": coord(90), "lon": coord(180), "rayon": nb(5000)},
     "affectations": {"v": ident(True), "lieu": txt(160, True), "who": txt(120), "date": jour(True), "note": txt(500)},
-    "papiers": {"v": ident(True), "name": txt(160, True), "cat": choix(*PAPIERS), "file": ident(True), "date": jour(), "expire": jour(), "numero": txt(80), "note": txt(500)},
+    "papiers": {"v": ident(True), "name": txt(160, True), "cat": choix(*PAPIERS), "file": ident(True), "file2": ident(), "date": jour(), "expire": jour(), "numero": txt(80), "note": txt(500)},
     "remises": {"v": ident(True), "sens": choix("depart", "retour"), "who": txt(120, True), "km": nb(1e7), "energie": nb(100), "note": txt(2000),
                 "mission": txt(200), "prevu": jour(), "parking": txt(120), "photos": photos, "sign": ident(True), "equip": controle},
     "pieces": {"name": txt(120, True), "ref": txt(80), "seuil": nb(1e6), "price": nb(), "place": txt(120)},
@@ -176,11 +178,11 @@ SCHEMAS = {
     "settings": {"gpsDe": heure, "gpsA": heure, "gpsWe": choix("", "oui"), "brand": txt(120), "cur": choix(*DEVISES), "days": nb(365), "mailClients": choix("", "oui"),
                  "demo": choix("", "oui"), "simple": choix("", "oui"), "autoRelance": choix("oui", "non"), "autoRapport": choix("", "oui"), "autoAudit": choix("", "oui"), "autoGarage": choix("oui", "non"), "relKm": nb(365), "dortJ": nb(365), "autoNuit": choix("gps", "tous", "non"), "alVt": nb(365), "alAss": nb(365), "alStat": nb(365), "alPat": nb(365), "alVid": nb(100000), "waClients": choix("", "oui"), "waAdmin": txt(40), "indicatif": choix("", *INDICATIFS)},
 }
-DEFAUT = {"cur": "XOF", "autoNuit": "gps", "nuit": "", "decision": "", "autoRapport": "", "autoAudit": "", "autoRelance": "oui", "autoGarage": "oui", "auto": "", "demo": "", "simple": "", "mailClients": "", "waClients": "", "indicatif": "", "wa": "", "days": 30, "gpsDe": "07:00", "gpsA": "20:00", "gpsWe": ""}
-STAFF_LIT = {"pieces", "mouvements", "campagnes", "scans", "zones"}
+DEFAUT = {"payePar": "", "cur": "XOF", "autoNuit": "gps", "nuit": "", "decision": "", "autoRapport": "", "autoAudit": "", "autoRelance": "oui", "autoGarage": "oui", "auto": "", "demo": "", "simple": "", "mailClients": "", "waClients": "", "indicatif": "", "wa": "", "days": 30, "gpsDe": "07:00", "gpsA": "20:00", "gpsWe": ""}
+STAFF_LIT = {"amendes", "pieces", "mouvements", "campagnes", "scans", "zones"}
 STAFF_ECRIT = STAFF_LIT | {"clients", "equipements", "papiers", "affectations", "sejours", "lieux"}
 IMMUABLE = {"remises", "mouvements"}
-LIEES = {"entries", "bookings", "issues", "equipements", "papiers", "affectations", "sejours", "remises", "scans"}
+LIEES = {"amendes", "entries", "bookings", "issues", "equipements", "papiers", "affectations", "sejours", "remises", "scans"}
 
 
 def nettoyer(schema, d):

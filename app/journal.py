@@ -3,7 +3,7 @@ import json
 from sqlalchemy import select
 from .models import Journal, Org, maintenant
 
-NOMS = {"vehicles": "Véhicule", "clients": "Client", "entries": "Carnet", "bookings": "Réservation", "issues": "Panne", "settings": "Réglages",
+NOMS = {"vehicles": "Véhicule", "clients": "Client", "entries": "Carnet", "bookings": "Réservation", "issues": "Panne", "amendes": "Amende", "settings": "Réglages",
         "remises": "Remise", "equipements": "Équipement", "papiers": "Document", "affectations": "Affectation", "sejours": "Garage", "lieux": "Lieu", "pieces": "Pièce", "mouvements": "Stock",
         "campagnes": "Inventaire", "scans": "Contrôle", "zones": "Zone", "acces": "Accès", "gps": "GPS", "whatsapp": "WhatsApp", "offre": "Offre", "audits": "Audit", "passeport": "Passeport"}
 

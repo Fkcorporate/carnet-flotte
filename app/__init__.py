@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
-from . import abonnement, audit, courriels, facturation, fiche, gps, ia, importer, monnaie, offre, parc, patron, push, rappels, rapport, securite, site, superadmin, whatsapp
+from . import abonnement, amendes, audit, courriels, documents, facturation, fiche, gps, ia, importer, monnaie, offre, parc, patron, push, rappels, rapport, securite, site, superadmin, whatsapp
 from .journal import NOMS, ecarts, noter, titre
 from .models import Abonnement, Agent, Base, Boitier, Code, Doc, EtatGps, Evenement, Essai, Formule, Lien, Org, Position, Super, User, Vu, maintenant, moteur
 from .schemas import ID, IMMUABLE, LIEES, SCHEMAS, STAFF_ECRIT, STAFF_LIT, Invalide, nettoyer
@@ -112,7 +112,7 @@ def create_app(url=None, rappels_auto=None):
             r.headers["Strict-Transport-Security"] = "max-age=31536000"
         if request.endpoint == "icone_servie" and r.status_code == 200:
             r.headers["Cache-Control"] = "public, max-age=2592000"
-        elif request.endpoint == "fichier_lire" and r.status_code == 200 and r.mimetype.startswith("image/"):
+        elif request.endpoint in ("fichier_lire", "fichier_page") and r.status_code == 200 and r.mimetype.startswith("image/"):
             r.headers["Cache-Control"] = "private, max-age=604800"  # effacé à la déconnexion
         elif request.endpoint != "static":
             r.headers["Cache-Control"] = "no-store"
@@ -403,6 +403,8 @@ def create_app(url=None, rappels_auto=None):
                     l = [d for d in l if d.id == g.u.client_id]
                 elif c != "settings":
                     l = [d for d in l if d.data.get("v") in vs]
+            if c == "papiers" and g.u.role == "conducteur":
+                l = [d for d in l if d.data["cat"] not in documents.RESERVES]
             out[c] = [vue(d) for d in l]
         moi = {"id": g.u.id, "sup": g.sup, "nom": g.u.nom, "role": g.u.role, "vus": list(g.s.scalars(select(Vu.cle).where(Vu.user_id == g.u.id)))}
         if g.u.role == "admin":
@@ -592,6 +594,8 @@ def create_app(url=None, rappels_auto=None):
     o = SimpleNamespace(prod=prod, entrer=entrer, exiger=exiger, place=place, inviter_lien=inviter_lien, email_ok=email_ok, freiner=freiner, app=app, db=db, Refus=Refus, acces=acces, docs=docs, lire=lire, a_moi=a_moi, tracer=tracer, url_base=url_base, empreinte=empreinte, quota_ia=lambda: quota_ia())
     parc.brancher(o)
     patron.brancher(o)
+    documents.brancher(o)
+    amendes.brancher(o)
     securite.brancher(o)
     importer.brancher(o)
     whatsapp.brancher(o)
@@ -701,9 +705,18 @@ def create_app(url=None, rappels_auto=None):
     def expert():
         if not ia.actif():
             raise Refus("L'expert IA n'est pas activé.", 503)
+        if request.form.get("genre") == "question":  # seule la question part, jamais les données du parc
+            q = request.form.get("texte", "").strip()[:300]
+            if g.u.role != "admin" or not q:
+                raise Refus("Votre accès ne permet pas cette action." if q else "Demande incomplète.", 403 if q else 400)
+            quota_ia()
+            try:
+                return jsonify(resultat=ia.demander("question", q))
+            except ia.ErreurIA as e:
+                raise Refus(str(e), 502)
         genre, texte = request.form.get("genre"), request.form.get("texte", "").strip()[:3000]
-        photos, lecture = [(n, request.files[k].read()) for k, n in (("image", "Photo"), ("image2", "Compteur")) if request.files.get(k)], genre in ("scan", "plein", "papier")
-        if genre not in ("diag", "avis", "scan", "plein", "papier") or lecture and not photos or not lecture and not texte:
+        photos, lecture = [(n, request.files[k].read()) for k, n in (("image", "Photo"), ("image2", "Compteur")) if request.files.get(k)], genre in ("scan", "plein", "papier", "amende")
+        if genre not in ("diag", "avis", "scan", "plein", "papier", "amende") or lecture and not photos or not lecture and not texte:
             raise Refus("Demande incomplète.")
         if not lecture:
             v = lire("vehicles", request.form.get("v", "")[:40])

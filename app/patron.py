@@ -6,11 +6,11 @@ from collections import defaultdict
 from datetime import date, timezone
 from flask import g, jsonify
 from sqlalchemy import func, select
-from . import offre
+from . import documents, offre
 from .models import Doc, EtatGps, Journal
 from .regles import jour
 
-COLLS = ("vehicles", "remises", "sejours", "entries", "campagnes", "scans", "lieux", "settings")
+COLLS = ("vehicles", "remises", "sejours", "entries", "campagnes", "scans", "lieux", "settings", "papiers", "amendes")
 CHEZ_NOUS = ("Parking", "Garage", "Site")
 fr = lambda d: d.strftime("%d/%m/%Y")
 local = lambda q: q.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
@@ -92,6 +92,15 @@ def alertes(d, gps, crees, conf, auj, deja=()):
         rappel = jour(v.get("rappelLe"))
         if dort(x, conf) and not (rappel and rappel > auj):
             out.append((v, f"dort|{x['depuis'].isoformat()}|{x['jours'] // 30}", (f"jamais utilisé, depuis {x['jours']} jours" if x["jamais"] else f"pas utilisé depuis {x['jours']} jours") + (f", {x['lieu']}" if x["lieu"] else "")))
+    for q in documents.en_cours(d["papiers"]):
+        e = jour(q.get("expire"))
+        if q["cat"] in documents.SUIVIS and e and q["v"] in V and not (V[q["v"]].get("sellDate") or "9") <= auj.isoformat() and (e - auj).days <= 15:
+            out.append((V[q["v"]], f"doc|{q['id']}|{e.isoformat()}", f"document « {q['name']} » {'expiré depuis le' if e < auj else 'valable jusqu’au'} {fr(e)}"))
+    for q in d["amendes"]:
+        e = jour(q.get("limite"))
+        if q["statut"] == "À payer" and e and q["v"] in V and (e - auj).days <= 3:
+            r = e < auj
+            out.append((V[q["v"]], f"amende|{q['id']}|{e.isoformat()}|{'r' if r else 'p'}", f"amende « {q['motif']} » {'à payer depuis le' if r else 'à payer avant le'} {fr(e)}" + (f", conducteur : {q['who']}" if q.get("who") else "")))
     return out
 
 

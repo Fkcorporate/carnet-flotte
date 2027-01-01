@@ -1,13 +1,40 @@
 """Remplit une entreprise neuve de données fictives, pour montrer l'outil et un audit."""
 import random
+import secrets
 from datetime import date, datetime, timedelta, timezone
-from .models import Doc, EtatGps
+from .models import Doc, EtatGps, Fichier
 from .schemas import SCHEMAS, nettoyer
 
 PARC = [("Hilux 01", "Toyota", "Hilux", "Utilitaire", "Diesel", 80, 14500000), ("Hilux 02", "Toyota", "Hilux", "Utilitaire", "Diesel", 80, 13800000), ("Corolla 01", "Toyota", "Corolla", "Voiture", "Essence", 50, 9200000),
         ("Duster 01", "Dacia", "Duster", "Voiture", "Diesel", 50, 8700000), ("Duster 02", "Dacia", "Duster", "Voiture", "Diesel", 50, 8100000), ("L200 01", "Mitsubishi", "L200", "Utilitaire", "Diesel", 75, 12500000),
         ("Hiace 01", "Toyota", "Hiace", "Utilitaire", "Diesel", 70, 15200000), ("Accent 01", "Hyundai", "Accent", "Voiture", "Essence", 45, 5600000), ("Camion 01", "Isuzu", "NPR", "Camion", "Diesel", 100, 24000000), ("Moto 01", "Yamaha", "Crux", "Moto", "Essence", 11, 750000)]
 QUI = ["Awa K.", "Moussa T.", "Yao B.", "Mariam S.", "Serge D."]
+
+
+def specimen(titre, lignes, teinte, verso=False):
+    """Image de démonstration, sans imiter un document officiel."""
+    import io
+    import os
+    from PIL import Image, ImageDraw, ImageFont
+    P = os.path.join(os.path.dirname(__file__), "static", "fonts")
+    f = lambda n, t: ImageFont.truetype(f"{P}/{n}.ttf", t)
+    i = Image.new("RGB", (900, 1200), "#fffdf8")
+    d = ImageDraw.Draw(i)
+    d.rectangle((0, 0, 900, 150), fill=teinte)
+    d.text((50, 34), titre, font=f("titre", 50), fill="white")
+    d.text((50, 98), "Exemple fictif, sans valeur" + (", verso" if verso else ""), font=f("texte", 28), fill="white")
+    for k, (a, b) in enumerate(lignes):
+        y = 210 + k * 112
+        d.text((50, y), a, font=f("texte", 26), fill="#5a666a")
+        d.text((50, y + 32), str(b), font=f("gras", 40), fill="#101719")
+        d.line((50, y + 92, 850, y + 92), fill="#d5dcde", width=2)
+    m = Image.new("L", (1000, 170), 0)
+    ImageDraw.Draw(m).text((500, 85), "EXEMPLE", font=f("titre", 150), fill=40, anchor="mm")
+    m = m.rotate(35, expand=True)
+    i.paste(Image.new("RGB", m.size, teinte), ((900 - m.width) // 2, 640 - m.height // 2 + 150), m)
+    s = io.BytesIO()
+    i.save(s, "JPEG", quality=80)
+    return s.getvalue()
 
 
 def technique(k, ty, auj, km):
@@ -79,6 +106,28 @@ def remplir(s, org_id, par, cur="XOF"):
         if k not in (7, 9):
             add("scans", {"c": c, "v": v, "etat": "ok", "lieu": "Siège"}, {"quand": J(13) + "T09:00", "agent": "Démonstration"})
     add("issues", {"v": ids[5][0], "what": "Voyant moteur allumé", "sev": "À réparer vite", "date": J(3), "who": QUI[0]})
+    # amendes : une en retard, une à payer, une contestée, une payée puis remboursée
+    for k, jj, hh, motif, lieu, mt, x in ((0, 23, "14:20", "Excès de vitesse", "Autoroute du Nord", 100000, {"recue": J(12), "limite": J(4)}), (1, 41, "09:05", "Feu rouge non respecté", "Carrefour de la Vie", 50000, {"recue": J(3), "limite": J(-5)}),
+                                           (2, 23, "11:40", "Excès de vitesse", "Boulevard de Marseille", 100000, {"recue": J(6), "statut": "Contestée", "note": "La photo ne montre pas notre plaque."}),
+                                           (0, 59, "17:10", "Ceinture non attachée", "Plateau", 20000, {"recue": J(50), "limite": J(42), "statut": "Payée", "payeLe": J(45), "payePar": "Entreprise", "rembourse": F(20000)})):
+        add("amendes", {"v": ids[k][0], "jour": J(jj), "heure": hh, "motif": motif, "lieu": lieu, "montant": F(mt), "numero": f"FICTIF-{k}{jj}", "who": QUI[(k + {23: 2, 41: 1, 59: 0}[jj]) % 5], "charge": "Conducteur", "statut": "À payer", **x})
+    # quelques documents rangés, dont un expiré et un bientôt à renouveler
+    def ranger(v, cat, b, d, verso=None):
+        fic = []
+        for c in (b, verso):
+            if c:
+                fic.append(secrets.token_hex(16))
+                s.add(Fichier(id=fic[-1], org_id=org_id, v=v, nom="exemple.jpg", mime="image/jpeg", taille=len(c), par=par, donnees=c))
+        add("papiers", {"v": v, "name": cat, "cat": cat, "file": fic[0], "file2": fic[1] if verso else "", **d})
+    for k in range(4):
+        v, (nom, ma, mo, *_) = ids[k][0], PARC[k]
+        no, fin, vis = f"FICTIF-{k + 1:04d}", J([-210, -12, 9, -95][k]), J([-300, -150, -80, -22][k])
+        jj = lambda x: f"{x[8:]}/{x[5:7]}/{x[:4]}"
+        ranger(v, "Carte grise", specimen("Carte grise", [("Véhicule", f"{ma} {mo}"), ("Numéro", no), ("Titulaire", "Société Exemple"), ("Usage", "Service")], "#46545c"), {"numero": no, "date": J(700)},
+               specimen("Carte grise", [("Observations", "Aucune"), ("Places assises", "5")], "#46545c", True))
+        ranger(v, "Assurance", specimen("Assurance", [("Véhicule", nom), ("Compagnie", "Assurance Exemple"), ("Police", no), ("Valable jusqu'au", jj(fin))], "#0b5566"), {"numero": no, "expire": fin, "date": J(150)})
+        if k != 3:
+            ranger(v, "Visite technique", specimen("Visite technique", [("Véhicule", nom), ("Résultat", "Favorable"), ("Valable jusqu'au", jj(vis))], "#1f6148"), {"numero": no, "expire": vis, "date": J(100)})
     # pour la vue du patron : deux véhicules oubliés, un autre garé la nuit hors des parkings
     for nom, ma, mo, val, achat, usage, lieu in (("Fortuner 01", "Toyota", "Fortuner", 27500000, 118, None, "Parking annexe"), ("Prado 01", "Toyota", "Prado", 34000000, 400, 63, "Parking du siège")):
         v = add("vehicles", {"name": nom, "marque": ma, "model": mo, "type": "Voiture", "fuel": "Diesel", "tank": 87, "value": F(val), "plate": f"{1700 + achat} XX 01", "parking": lieu, "color": "#20262a" if usage else "#f2f4f4", "km": 18400 if usage else 35, "kmDate": J(usage or achat), "buyDate": J(achat), "buyPrice": F(val),

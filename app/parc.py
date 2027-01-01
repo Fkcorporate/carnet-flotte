@@ -10,7 +10,7 @@ import segno
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from PIL import Image, ImageOps
-from . import courriels, gps, ia, offre, push, whatsapp
+from . import courriels, documents, gps, ia, offre, push, whatsapp
 from .gps import distance
 from .journal import NOMS, noter, verifier
 from .models import Boitier, Code, Doc, EtatGps, Evenement, Fichier, Journal, Org, Position, Rappel, User, maintenant
@@ -90,8 +90,17 @@ def regles(o, coll, id, data, ancien, v):
             raise Refus("La sortie précède l'entrée au garage.")
         if not data["fin"] and any(s.id != id and s.data["v"] == v.id and not s.data["fin"] for s in o.docs("sejours")):
             raise Refus("Ce véhicule est déjà au garage.", 409)
+    elif coll == "amendes":
+        if data["file"] and (not ancien or data["file"] != ancien.data.get("file")):
+            fichier(data["file"], False)
+        if data["jour"] > date.today().isoformat():
+            raise Refus("La date de l'infraction est dans le futur.")
+        if (data["rembourse"] or 0) > (data["montant"] or 0):
+            raise Refus("Le montant remboursé dépasse l'amende.")
     elif coll == "papiers":
-        fichier(data["file"], False)
+        for k in ("file", "file2"):
+            if data[k] and (not ancien or data[k] != ancien.data.get(k)):
+                fichier(data[k], False)
     elif coll == "vehicles" and data.get("photo") and data["photo"] != (ancien.data.get("photo") if ancien else None):
         fichier(data["photo"])
     elif coll == "mouvements":
@@ -174,6 +183,8 @@ def brancher(o):
             raise Refus("Véhicule introuvable.", 404)
         return v
 
+    o.vehicule = vehicule
+
     # ---------- fichiers
     @app.post("/api/fichiers")
     @acces()
@@ -198,6 +209,11 @@ def brancher(o):
         if not f or f.org_id != g.u.org_id:
             abort(404)
         vehicule(f.v)
+        if request.args.get("t") == "1" and f.mime == "application/pdf":
+            try:
+                return Response(documents.page(f, 0, 640), mimetype="image/jpeg")
+            except Exception:
+                abort(404)
         r = Response(vignette(f.donnees) if request.args.get("t") == "1" and f.mime.startswith("image/") else f.donnees, mimetype=f.mime)
         if f.mime == "application/pdf":
             r.headers["Content-Disposition"] = "attachment; filename=document.pdf"

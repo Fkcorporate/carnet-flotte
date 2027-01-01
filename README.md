@@ -122,6 +122,34 @@ Véhicules > Importer. Fichiers .xlsx ou .csv, 1 000 véhicules et 6 Mo au maxim
 - **Passeport** : page publique, activée véhicule par véhicule, sans prix ni noms de personnes. Elle affiche des informations déclarées, pas certifiées.
 - **Fichiers** : photos et PDF sont stockés dans la base, 500 Mo par entreprise (`STOCKAGE_MO`). Surveillez la taille du disque de la base dans Render.
 
+## Documents des véhicules
+
+- Parc > Documents : tous les véhicules, avec les papiers rangés, à renouveler ou manquants. La même pochette est sur chaque fiche.
+- Photo ou PDF, recto et verso, 6 Mo par fichier. Un clic ouvre le document en plein écran : pages, zoom, partage, téléchargement.
+- « Renouveler » garde l'ancien dans Anciens documents. Une assurance ou une visite technique renouvelée met l'échéance du véhicule à jour.
+- « Tout en un PDF » réunit les papiers en cours d'un véhicule derrière une page de garde.
+- Les conducteurs voient les papiers du véhicule, pas les factures, contrats et bons de commande.
+- L'espace est limité à 500 Mo par entreprise (`STOCKAGE_MO`). Les fichiers sont dans la base de données : surveillez sa taille sur Render.
+- L'aperçu des PDF demande `pypdfium2` : `requirements.txt` doit être à jour sur le serveur.
+
+## Assistant
+
+Onglet **Suivi > Assistant** (sur téléphone : **Plus > Assistant**), réservé aux administrateurs. On pose une question en français : « Qui avait la Hilux 01 le 7 décembre ? », « Quel véhicule coûte le plus cher ? », « Qu'est-ce que je dois payer ? », « Résume ma semaine ».
+
+- Il marche **sans IA** : il reconnaît les mots de la question et calcule dans les données. Il indique toujours d'où vient la réponse et ne modifie rien.
+- Avec `ANTHROPIC_API_KEY`, une question qu'il ne comprend pas est envoyée à l'IA, qui dit seulement de quoi elle parle. Les données du parc ne partent pas, et les chiffres restent calculés par l'outil. Le texte de la question, lui, part. Cela compte dans le quota mensuel.
+
+## Amendes
+
+Onglet **Usage > Amendes** (sur téléphone : **Plus > Amendes**). Réservé aux gestionnaires et à l'équipe, les conducteurs ne le voient pas.
+
+1. Ajoutez l'amende avec le véhicule, la date et l'heure. L'outil cherche dans les remises qui avait la voiture et propose son nom. Sans remise à cette date, il propose le conducteur habituel, à confirmer.
+2. En franc CFA d'Afrique de l'Ouest, la date limite proposée est 8 jours après la réception. Vérifiez-la sur l'avis : elle se change.
+3. Une alerte part 3 jours avant la limite, puis en cas de retard.
+4. **Noter le paiement** inscrit la dépense dans les coûts du véhicule. Si le conducteur doit rembourser, l'outil suit ce qui reste dû et réduit la dépense à chaque remboursement.
+
+L'outil ne va pas chercher les amendes auprès de l'administration, ne les paie pas et n'envoie pas les réclamations. Avant toute retenue sur salaire, vérifiez le droit du travail avec un juriste.
+
 ## Facturation de vos clients
 
 Console > Facturation. Un bouton l'active ou la désactive ; elle est désactivée au départ. Éteinte : pas d'onglet pour l'équipe, pas de facture automatique, pas de relance, et les liens envoyés aux clients ne s'ouvrent plus. Rien n'est effacé.

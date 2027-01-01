@@ -178,9 +178,9 @@ def nettoyage(moteur):
         s.execute(delete(Position).where(Position.quand < maintenant() - timedelta(days=60)))
         s.execute(delete(Evenement).where(Evenement.quand < maintenant() - timedelta(days=60)))
         utiles = set()
-        for x in s.scalars(select(Doc).where(Doc.coll.in_(["vehicles", "papiers", "remises", "entries"]))):
+        for x in s.scalars(select(Doc).where(Doc.coll.in_(["vehicles", "papiers", "remises", "entries", "amendes"]))):
             d = x.data
-            utiles |= {d.get("photo"), d.get("photoKm"), d.get("file"), d.get("sign"), *(d.get("photos") or {}).values()}
+            utiles |= {d.get("photo"), d.get("photoKm"), d.get("file"), d.get("file2"), d.get("sign"), *(d.get("photos") or {}).values()}
         vieux = s.scalars(select(Fichier.id).where(Fichier.quand < maintenant() - timedelta(days=2))).all()
         for i in vieux:
             if i not in utiles:
